@@ -1,9 +1,10 @@
 {
   "name": "tr",
-  "version": "3.0.9",
+  "version": "3.0.10",
   "description": "Single entry point of the harness: diagnosis, grilling interview (Matt Pocock), gates, validators and memory.",
   "author": {
     "name": "FullChico"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "types": "./hooks/studio/types.d.ts"
 }

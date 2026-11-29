@@ -408,6 +408,100 @@ class MaestroTest(Base):
         self.assertEqual(free.stdout.strip(), "")
 
 
+class StudioServerTest(Base):
+    def test_the_studio_opens_only_the_terminal_of_an_agent_of_this_repository(self):
+        """O clique na página abre o terminal do agente. O servidor só escuta nesta máquina, atrás de um segredo,
+        e a única ação é abrir o terminal de um agente que o tmux lista para este repositório."""
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import HTTPServer
+        from unittest import mock
+        import studio_server
+        import watch_cli
+        opened = []
+        server = HTTPServer(("127.0.0.1", 0), studio_server.handler(self.root, "segredo", lambda: None))
+        self.addCleanup(server.server_close)
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+
+        def call(path, data=None):
+            worker = threading.Thread(target=server.handle_request)
+            worker.start()
+            try:
+                request = urllib.request.Request(base + path, data=data, method="POST" if data is not None else "GET")
+                opener = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,),
+                                                          {"redirect_request": lambda *a, **k: None}))
+                with opener.open(request, timeout=10) as answer:
+                    return answer.status, answer.read().decode()
+            except urllib.error.HTTPError as error:
+                return error.code, ""
+            finally:
+                worker.join()
+        with mock.patch.object(watch_cli, "sessions", return_value=["exec-01-soma-haiku"]), \
+                mock.patch.object(studio_server, "open_window", side_effect=opened.append):
+            self.assertEqual(call("/outro-segredo")[0], 404, "sem o segredo, nada é servido")
+            status, page = call("/segredo")
+            self.assertEqual(status, 200)
+            self.assertIn("FullChico Harness", page)
+            self.assertEqual(call("/segredo/open", b"agent=exec-99-de-outro-lugar")[0], 303)
+            self.assertEqual(call("/segredo/open", b"agent=%3Brm+-rf+%7E")[0], 303)
+            self.assertEqual(opened, [], "um nome que o tmux não lista para este repositório não abre nada")
+            self.assertEqual(call("/outro-segredo/open", b"agent=exec-01-soma-haiku")[0], 404)
+            self.assertEqual(call("/segredo/open", b"agent=exec-01-soma-haiku")[0], 303)
+            self.assertEqual(opened, ["exec-01-soma-haiku"])
+
+
+class DeliveredTest(Base):
+    def test_a_delivered_trip_leaves_the_live_ones_and_goes_to_the_delivered_list(self):
+        """Decisão do dono: a viagem aparece enquanto não foi entregue (mesmo sem terminal aberto, que é quando
+        mais precisa dele); entregue e sem terminal, sai das vivas e fica na lista das entregues."""
+        from unittest import mock
+        import tasks
+        import terminal
+        import watch_cli
+        first = tasks.trip(self.root, create=True)
+        with mock.patch.object(watch_cli, "sessions", return_value=[]):
+            live = watch_cli.snapshot(self.root)
+            self.assertEqual([t["demand"] for t in live["trips"]], ["pedido"], "sem terminal e sem entrega: continua na tela")
+            self.assertEqual(live["delivered"], [])
+            tasks.close_trip(self.root)
+            after = watch_cli.snapshot(self.root)
+            self.assertEqual(after["trips"], [], "entregue e sem terminal: sai das vivas")
+            self.assertEqual([(d["demand"], d["trip"]) for d in after["delivered"]], [("pedido", first)])
+        with mock.patch.object(watch_cli, "sessions", return_value=["orq-pedido-sonnet"]), \
+                mock.patch.object(terminal, "read", return_value="relatei"), mock.patch.object(terminal, "roster", return_value={}):
+            self.assertEqual(len(watch_cli.snapshot(self.root)["trips"]), 1, "com terminal ainda de pé, continua visível")
+        import studio_page
+        self.assertIn("DELIVERED", studio_page.page(after))
+
+
+class StudioPageTest(unittest.TestCase):
+    def test_the_studio_page_shows_each_trip_and_escapes_what_it_shows(self):
+        import studio_page
+        trip = {"demand": "financeiro", "trip": "financeiro-3fa91c", "folder": "financeiro", "here": True, "branch": "financeiro",
+                "accepted": True, "planned": True, "departed": True, "departedAt": 0, "stage": "arrival",
+                "models": {"orchestrator": "claude:sonnet", "executors": "codex:terra", "reviewers": ""},
+                "tickets": {"done": 3, "total": 3}, "adjustments": {"done": 1, "total": 2, "open": ["adjust-02"]},
+                "gates": [{"name": "e2e", "state": "rejected", "rejections": 2, "limit": 3, "by": "command", "note": "<script>alert(1)</script>", "terminal": "rev-e2e-opus"}],
+                "work": [{"name": "01-x", "kind": "ticket", "state": "done", "by": "codex:terra", "terminal": "exec-01-x-terra"}],
+                "agents": [{"name": "exec-02-x-terra", "role": "executor", "state": "owner", "tail": ["Trust <this> folder?"]}]}
+        page = studio_page.page({"project": "app", "at": 0, "trips": [trip], "fired": ["12:00 gravação do dono: gates --accept"]})
+        for text in ("FullChico Harness", "financeiro-3fa91c", "rejected", "2/3", "waiting for you", "exec-02-x-terra",
+                     "adjustments", "http-equiv='refresh'", "codex:terra", "exec-01-x-terra", "rev-e2e-opus",
+                     "tmux attach -t exec-02-x-terra"):
+            self.assertIn(text, page)
+        self.assertNotIn("<script>alert(1)", page, "o texto de um revisor ou de um terminal nunca vira marcação")
+        self.assertIn("&lt;script&gt;", page)
+        self.assertIn("Trust &lt;this&gt; folder?", page)
+        self.assertIn("No trip in this project", studio_page.page({"project": "app", "trips": [], "fired": []}))
+        self.assertEqual(studio_page.progress(trip), 40, "4 de 5 itens do caminho (metade do total) e nenhum portão aprovado")
+        self.assertEqual(studio_page.progress(dict(trip, departed=False)), 0)
+        done = dict(trip, adjustments={"done": 2, "total": 2, "open": []}, gates=[dict(trip["gates"][0], state="ok")])
+        self.assertEqual(studio_page.progress(done), 100)
+        self.assertIn("light / dark", page)
+        self.assertIn("data-theme=light", page)
+
+
 class ParallelTripsTest(Base):
     def test_a_train_never_adopts_or_integrates_the_fish_of_another_demand(self):
         """Caso real: no embarque do financeiro, o orquestrador recebeu os 3 executores da lista de espera como
@@ -515,6 +609,20 @@ class JourneyTest(Base):
         other = tree.index("orq-outra-sonnet")
         self.assertGreater(tree.index("exec-01-x-terra"), other, "o executor aparece no trem da demanda dele")
         self.assertLess(tree.index("orq-pedido-sonnet"), other, "a demanda desta pasta vem primeiro")
+
+
+class OpenWindowTest(unittest.TestCase):
+    def test_a_window_opens_only_for_an_agent_of_this_project(self):
+        from unittest import mock
+        import studio_server
+        import watch_cli
+        opened = []
+        with mock.patch.object(watch_cli, "sessions", return_value=["exec-01-soma-haiku"]), \
+                mock.patch.object(studio_server, "open_window", side_effect=lambda name: opened.append(name) or True):
+            self.assertEqual(watch_cli.attach("/x", "exec-01-soma-haiku", window=True), 0)
+            self.assertEqual(watch_cli.attach("/x", "exec-01", window=True), 1, "na janela vale o nome exato, não um trecho")
+            self.assertEqual(watch_cli.attach("/x", "x; rm -rf ~", window=True), 1)
+        self.assertEqual(opened, ["exec-01-soma-haiku"])
 
 
 class AttachTest(unittest.TestCase):
