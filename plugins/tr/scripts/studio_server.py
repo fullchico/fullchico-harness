@@ -58,6 +58,12 @@ def handler(root, token, touch):
         def do_GET(self):
             touch()
             path = self.path.rstrip("/")
+            if path.startswith(f"/{token}/history/"):
+                import tasks
+                past = tasks.delivery(root, urllib.parse.unquote(path[len(f"/{token}/history/"):]))
+                if not past:
+                    return self._send(303, headers=[("Location", f"/{token}")])
+                return self._send(200, studio_page.page(watch_cli.snapshot(root), base=f"/{token}", past=past))
             if path != f"/{token}" and not path.startswith(f"/{token}/trip/"):
                 return self._send(404, "not found", "text/plain")
             data = watch_cli.snapshot(root)

@@ -25,6 +25,18 @@ def _out(root, script, *args):
     return (run.stdout + run.stderr).strip()
 
 
+def keep_record(root):
+    """O retrato da viagem que acaba de chegar, para o estúdio mostrar depois: sem a tela dos agentes."""
+    import certs
+    import tasks
+    import time
+    import watch_cli
+    mine = [t for t in watch_cli.snapshot(root)["trips"] if t["demand"] == certs.demand(root)]
+    if mine:
+        tasks.record_delivery(root, {**mine[0], "agents": [], "here": False, "delivered": True,
+                                     "deliveredAt": int(time.time() * 1000)})
+
+
 def main(argv):
     if not argv or argv[0] not in ("done", "blocked"):
         print("uso: tr-harness report <done|blocked> [texto | --file <arquivo>]", file=sys.stderr)
@@ -55,6 +67,7 @@ def main(argv):
             import tasks
             tasks.close_trip(root)  # chegou: a próxima partida desta demanda é outra viagem, com outra assinatura
             import certs
+            keep_record(root)
             import memory_cycle
             memory_cycle.mark_due(root, certs.demand(root))  # a entrega fica devendo a atualização da memória
         except Exception:

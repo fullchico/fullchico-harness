@@ -560,6 +560,65 @@ class ParallelReviewersTest(Base):
         self.assertEqual(agents, ["exec-99-aqui"], "sem registro, o terminal é da viagem em cuja pasta ele está")
 
 
+class HistoryTest(unittest.TestCase):
+    """Cada entrega deixa um retrato local da viagem: é o histórico que o estúdio mostra."""
+
+    def setUp(self):
+        import tempfile
+        self.home = tempfile.mkdtemp()
+        self.old = os.environ.get("HOME")
+        os.environ["HOME"] = self.home
+        self.root = tempfile.mkdtemp()
+
+    def tearDown(self):
+        if self.old is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = self.old
+
+    RECORD = {"demand": "pagamentos", "trip": "pagamentos-aa11bb", "folder": "pagamentos", "here": False, "branch": "pagamentos",
+              "accepted": True, "planned": True, "departed": True, "departedAt": 1_000_000, "deliveredAt": 1_000_000 + 25 * 60000,
+              "models": {"orchestrator": "claude:sonnet", "executors": "claude:haiku", "reviewers": "claude:haiku"},
+              "tickets": {"done": 2, "total": 2}, "adjustments": {"done": 1, "total": 1, "open": []}, "stage": "arrival",
+              "delivered": True, "agents": [], "work": [],
+              "gates": [{"name": "bugs", "state": "ok", "rejections": 2, "limit": 3, "by": "tr:bug-hunter", "note": "", "terminal": ""}]}
+
+    def test_two_deliveries_of_the_same_demand_both_stay_in_the_history(self):
+        import tasks
+        tasks.record_delivery(self.root, self.RECORD)
+        tasks.record_delivery(self.root, {**self.RECORD, "trip": "pagamentos-cc22dd", "deliveredAt": 9_000_000})
+        got = tasks.delivered_trips(self.root)
+        self.assertEqual([d["trip"] for d in got], ["pagamentos-cc22dd", "pagamentos-aa11bb"])
+        self.assertTrue(all(d["record"] for d in got))
+        self.assertEqual(tasks.delivery(self.root, "pagamentos-aa11bb")["tickets"]["total"], 2)
+
+    def test_a_new_trip_never_takes_the_signature_of_a_delivered_one(self):
+        import subprocess
+        import tasks
+        import uuid
+        from unittest import mock
+        subprocess.run(["git", "init", "-q", "-b", "pagamentos", self.root], check=True)
+        with mock.patch.object(tasks, "delivered_trips", return_value=[{"trip": "pagamentos-aaaaaa"}]), \
+                mock.patch.object(uuid, "uuid4", side_effect=[mock.Mock(hex="aaaaaa" + "0" * 26), mock.Mock(hex="bbbbbb" + "0" * 26)]), \
+                mock.patch("certs.demand", return_value="pagamentos"):
+            self.assertEqual(tasks.trip(self.root, create=True), "pagamentos-bbbbbb")
+
+    def test_a_name_that_leaves_the_history_folder_reads_nothing(self):
+        import tasks
+        tasks.record_delivery(self.root, self.RECORD)
+        self.assertIsNone(tasks.delivery(self.root, "../history/pagamentos-aa11bb"))
+        self.assertIsNone(tasks.delivery(self.root, "never-happened"))
+
+    def test_the_page_of_a_past_trip_shows_how_long_it_took_and_its_rework(self):
+        import studio_page
+        html = studio_page.page({"project": "app", "at": 0, "trips": [], "delivered": [{"demand": "pagamentos", "trip": "pagamentos-aa11bb", "at": 1, "record": True}]},
+                                base="/t", past=self.RECORD)
+        for text in ("pagamentos-aa11bb", "took 25 min", "2×", "record kept on this machine"):
+            self.assertIn(text, html)
+        overview = studio_page.page({"project": "app", "at": 0, "trips": [], "delivered": [{"demand": "pagamentos", "trip": "pagamentos-aa11bb", "at": 1, "record": True}]}, base="/t")
+        self.assertIn('href="/t/history/pagamentos-aa11bb"', overview)
+
+
 class NoTmuxTest(unittest.TestCase):
     def test_without_tmux_no_terminal_is_located_and_the_panel_still_reads(self):
         from unittest import mock

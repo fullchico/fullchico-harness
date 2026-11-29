@@ -91,6 +91,9 @@ def progress(trip):
 def _since(trip, now):
     if not trip.get("departedAt"):
         return ""
+    if trip.get("deliveredAt"):  # retrato guardado: quanto a viagem levou, e não há quanto tempo partiu
+        minutes = max(0, int((trip["deliveredAt"] - trip["departedAt"]) / 60000))
+        return f"took {minutes} min" if minutes < 90 else f"took {minutes // 60} h {minutes % 60} min"
     minutes = max(0, int((now - trip["departedAt"]) / 60000))
     return f"left {minutes} min ago" if minutes < 90 else f"left {minutes // 60} h {minutes % 60} min ago"
 
@@ -105,8 +108,11 @@ def _delivered(trip):
     """Entregue e ainda com terminal aberto: o trabalho acabou, o que sobra é só desmontar."""
     if not trip.get("delivered"):
         return ""
-    return ('<div style="margin-top:10px"><span class="pill ok">✓ delivered</span> <span class="note">the work is done; '
-            'the terminals still open can be closed</span></div>')
+    if trip.get("deliveredAt"):
+        note = "record kept on this machine · delivered at " + time.strftime("%Y-%m-%d %H:%M", time.localtime(trip["deliveredAt"] / 1000))
+    else:
+        note = "the work is done; the terminals still open can be closed"
+    return f'<div style="margin-top:10px"><span class="pill ok">✓ delivered</span> <span class="note">{note}</span></div>'
 
 
 STEP_HELP = {"boarding": "the plan and the owner's acceptance", "departure": "the three models chosen, the train leaves",
@@ -225,7 +231,7 @@ def _trip(trip, now=0, base=None):
         + "</section>")
 
 
-def page(snapshot, base=None, only=None):
+def page(snapshot, base=None, only=None, past=None):
     """Servida (`base`), a página é a visão geral, com uma página própria por viagem (`only`). Como arquivo solto,
     sem servidor, tudo vai numa página só."""
     trips = snapshot.get("trips") or []
@@ -237,7 +243,9 @@ def page(snapshot, base=None, only=None):
     fired = "".join(f"<div class='note mono'>{_e(line)}</div>" for line in snapshot.get("fired") or [])
     moment = snapshot.get("at") or int(time.time() * 1000)
     chosen = [t for t in trips if t["demand"] == only]
-    if base and only and chosen:
+    if base and past:
+        body = _trip(past, moment, base)
+    elif base and only and chosen:
         body = _trip(chosen[0], moment, base)
     elif base:
         body = "".join(_summary(t, moment, base) for t in trips)
@@ -250,9 +258,11 @@ def page(snapshot, base=None, only=None):
               'notes: ' + ", ".join(f'<b class="mono">{_e(d)}</b>' for d in owing) + '. The maestro of that demand runs '
               '<span class="mono">/tr:memory-dream</span>.</div></section>') if owing else ""
     delivered = "".join(
-        f'<tr><td class="mono">{_e(d["demand"])}</td><td class="mono note">{_e(d["trip"])}</td>'
+        '<tr><td class="mono">' + (f'<a href="{base}/history/{_e(d["trip"])}" style="color:inherit">{_e(d["demand"])}</a>'
+                                   if base and d.get("record") else _e(d["demand"]))
+        + f'</td><td class="mono note">{_e(d["trip"])}</td>'
         f'<td class="note">{time.strftime("%Y-%m-%d %H:%M", time.localtime(d["at"] / 1000))}</td>'
-        '<td><span class="pill ok">delivered</span></td></tr>' for d in snapshot.get("delivered") or [])
+        '<td><span class="pill ok">delivered</span></td></tr>' for d in (snapshot.get("delivered") or [])[:50])
     return ("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta http-equiv='refresh' content='5'>"
             f"<meta name='viewport' content='width=device-width,initial-scale=1'><title>FullChico Harness · studio · {_e(snapshot.get('project', ''))}</title>"
             f"<style>{CSS}</style><script>{THEME}</script></head><body><aside><div class='brand'>🚆 FullChico Harness</div><div class='sub'>studio · {_e(snapshot.get('project', ''))}</div>"
@@ -260,8 +270,8 @@ def page(snapshot, base=None, only=None):
             + (f"<div class='label' style='margin-top:10px'>{_icon('✓', 'ok')}<b class='mono' style='color:var(--ok)'>{len(snapshot.get('delivered') or [])}</b> DELIVERED</div>" if snapshot.get("delivered") else "") +
             f"<div class='foot'>Each agent is a terminal: open it to watch or to step in.<br>updated at {stamp}<br>"
             "<button class='theme' onclick='flip()'>light / dark</button></div></aside>"
-            f"<main>{'' if only else memory}{body}"
+            f"<main>{'' if only or past else memory}{body}"
             + (f"<section class='card'><h3>DELIVERED</h3><table><tr><th>demand</th><th>trip</th><th>delivered at</th><th></th></tr>"
-               f"{delivered}</table></section>" if delivered and not only else "")
-            + (f"<section class='card'><h3>RAILS THAT BLOCKED SOMETHING</h3>{fired}</section>" if fired and not only else "")
+               f"{delivered}</table></section>" if delivered and not (only or past) else "")
+            + (f"<section class='card'><h3>RAILS THAT BLOCKED SOMETHING</h3>{fired}</section>" if fired and not (only or past) else "")
             + "</main></body></html>")
