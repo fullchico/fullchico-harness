@@ -55,6 +55,7 @@ TXT
   evidence|ports) exec python3 -I "$dir/scripts/evidence_cli.py" "$cmd" "$@" ;;
   report)  exec python3 -I "$dir/scripts/report_cli.py" "$@" ;;
   orchestrate) exec python3 -I "$dir/scripts/orchestrate_cli.py" "$@" ;;
+  dream)   exec python3 -I "$dir/scripts/memory_cycle.py" dream "$@" ;;
   doctor)  exec python3 -I "$dir/scripts/doctor_cli.py" "$@" ;;
   watch)   exec python3 -I "$dir/scripts/watch_cli.py" "$@" ;;
   demand)  exec python3 -I "$dir/scripts/demand_cli.py" "$@" ;;

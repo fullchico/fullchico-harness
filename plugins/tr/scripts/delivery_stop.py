@@ -33,6 +33,15 @@ def main():
                 "`tr-harness report done \"...\"` or `tr-harness report blocked \"...\"` alone in the call.")},
                 ensure_ascii=False))
             return 0
+    if not os.environ.get("TR_ROLE") and not os.environ.get("FULLCHICO_ROLE") and not wanted \
+            and not payload.get("agent_type") and not payload.get("stop_hook_active"):
+        # Sessão do maestro. Uma entrega fechou e ninguém recebeu o aviso da memória (ele não estava na espera, ou
+        # a conversa foi resumida): o aviso chega aqui, uma vez. É o gatilho do ciclo, não uma trava.
+        import memory_cycle
+        due = memory_cycle.take_due(registry.toplevel(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()))
+        if due:
+            print(json.dumps({"decision": "block", "reason": due}, ensure_ascii=False))
+            return 0
     message = payload.get("last_assistant_message") or ""
     if not isinstance(message, str) or not any(line.strip() == "DELIVERY: done" for line in message.splitlines()):
         return 0

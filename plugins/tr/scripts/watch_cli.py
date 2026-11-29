@@ -21,6 +21,20 @@ def folders(root):
     return found or [root]
 
 
+def where_is(root):
+    """Em que pasta cada terminal do tr está: {nome: pasta}. É como se decide de quem é um terminal que o
+    registro não conhece (um aberto à mão, ou de uma versão anterior do plugin)."""
+    try:
+        run = terminal._run("list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}")
+    except terminal.Unavailable:  # sem tmux não há terminal a localizar; o painel segue mostrando o resto
+        return {}
+    found = {}
+    for line in run.stdout.splitlines() if not run.returncode else []:
+        name, _, path = line.partition("\t")
+        found.setdefault(name, os.path.realpath(path))
+    return found
+
+
 def sessions(root):
     """Terminais do tr deste repositório: os desta pasta, os das vagas dos executores e os das outras demandas."""
     run = terminal._run("list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}")
@@ -138,7 +152,8 @@ def journey(root, names):
         gate = reg["gates"][name]
         found = [e for e in certs.entries(root, doc) if e["name"] == name]
         tries, limit = attempts.status(root, name, gate), gate.get("attempts", 3)
-        live = [n for n in names if n.startswith(f"rev-{name}-")]
+        known = terminal.roster(root)
+        live = [n for n in names if n.startswith(f"rev-{name}-") and (known.get(n) or {"demand": demand}).get("demand") == demand]
         if registry.satisfied(root, name, reg):
             state = "✓ certificado"
         elif tries.get("intervention"):
@@ -220,6 +235,7 @@ def snapshot(root):
     import tasks
     names = sessions(root)
     known = terminal.roster(root)
+    where = where_is(root)
     seats = os.sep + os.path.join(".claude", "worktrees") + os.sep
     places = [root] + [p for p in folders(root) if p != root and seats not in p + os.sep and certs.demand(p)]
     trips = []
@@ -241,12 +257,24 @@ def snapshot(root):
         run, orq = read("run.json"), read("orchestrator.json")
         tickets, adjusts = tasks.tickets(place), tasks.adjustments(place)
         done = lambda items: sum(1 for f in items.values() if f.get("status", "").lower() == "done")  # noqa: E731
+        signature = tasks.trip(place)
+
+        def belongs(name, demand=demand, signature=signature):
+            entry = known.get(name) or {}
+            if name in known and signature and entry.get("trip"):
+                return entry["trip"] == signature  # a assinatura da viagem decide; o nome do terminal se repete
+            if name in known:
+                return entry.get("demand") == demand
+            # fora do registro: é da viagem em cuja pasta o terminal está (as vagas dos executores ficam dentro dela)
+            if name in where:
+                return (where[name] + os.sep).startswith(place + os.sep)
+            return name.startswith("orq-") and name[4:].rsplit("-", 1)[0] == demand  # sem pasta conhecida: o nome do orquestrador traz a demanda
         doc, gates = certs.document(place), []
         for name in registry.required(place, "end", reg):
             gate = reg["gates"][name]
             found = [e for e in certs.entries(place, doc) if e["name"] == name]
             tries = attempts.status(place, name, gate)
-            live = [n for n in names if n.startswith(f"rev-{name}-")]
+            live = [n for n in names if n.startswith(f"rev-{name}-") and belongs(n)]
             if registry.satisfied(place, name, reg):
                 state = "ok"
             elif tries.get("intervention"):
@@ -264,8 +292,7 @@ def snapshot(root):
                           "terminal": (live or seen[-1:] or [""])[-1]})
         agents = []
         for name in names:
-            mine = (known.get(name) or {}).get("demand") if name in known else (name[4:].rsplit("-", 1)[0] if name.startswith("orq-") else demand)
-            if mine != demand:
+            if not belongs(name):
                 continue
             try:
                 screen = terminal.read(name, 80)
@@ -279,6 +306,7 @@ def snapshot(root):
             flying = {str(item) if not isinstance(item, dict) else str(item.get("ticket") or item.get("path") or "") for item in tasks._raw_in_flight(place)}
         except Exception:
             flying = set()
+        shown = tasks.last_trip(place)
         ran = {}  # item → o último executor em terminal que o pegou (os registros de execução desta viagem)
         try:
             import glob
@@ -287,7 +315,9 @@ def snapshot(root):
             for record in sorted(glob.glob(os.path.join(models_cli._state_dir(place), "*", "dispatch.json"))):
                 with open(record, encoding="utf-8") as stream:
                     data = json.load(stream)
-                if data.get("ticket") and orchestrate_cli.same_trip(place, data):
+                # na tela vale a viagem desta demanda mesmo depois de entregue (a assinatura fechada continua sendo a dela)
+                mine = data.get("trip") == shown if data.get("trip") and shown else orchestrate_cli.same_trip(place, data)
+                if data.get("ticket") and mine:
                     session = data.get("session") or ""
                     ran[data["ticket"]] = {"terminal": session, "by": f"{data.get('cli', '')}:{session.rsplit('-', 1)[-1]}".strip(":")}
         except Exception:
@@ -298,12 +328,13 @@ def snapshot(root):
                 for kind, items in (("ticket", tickets), ("adjust", adjusts)) for path, fields in sorted(items.items())]
         # Entregue e sem terminal de pé: a viagem acabou e sai da lista das vivas (fica nas entregues).
         done_ids = {item["trip"] for item in tasks.delivered_trips(place, 50) if item["demand"] == re.sub(r"[^\w.-]", "_", demand)}
-        if done_ids and not tasks.trip(place) and not agents:
+        delivered = bool(done_ids) and not tasks.trip(place)  # entregue; se ainda aparece, é porque sobrou terminal de pé
+        if delivered and not agents:
             continue
         open_adjusts = [os.path.basename(p)[:-3] for p, f in adjusts.items() if f.get("status", "").lower() != "done"]
         arrived = bool(tickets) and not tasks.open_work(place)
         trips.append({
-            "demand": demand, "trip": tasks.trip(place) or "", "folder": os.path.basename(place), "here": place == root,
+            "demand": demand, "trip": shown, "folder": os.path.basename(place), "here": place == root,
             "branch": subprocess.run(["git", "branch", "--show-current"], cwd=place, capture_output=True, text=True).stdout.strip(),
             "accepted": bool(certs.criterion(place)) and certs.accepted(place), "planned": bool(certs.criterion(place)),
             "departed": bool(orq), "departedAt": int(orq.get("at", 0) * 1000) if orq else 0,
@@ -312,9 +343,11 @@ def snapshot(root):
             "tickets": {"done": done(tickets), "total": len(tickets)},
             "adjustments": {"done": done(adjusts), "total": len(adjusts), "open": open_adjusts},
             "stage": "station" if not orq else ("arrival" if arrived else "path"),
-            "gates": gates, "agents": agents, "work": work})
-    return {"project": os.path.basename(root), "at": int(time.time() * 1000), "trips": trips,
-            "delivered": tasks.delivered_trips(root), "fired": [line.strip() for line in fired(root, 6)]}
+            "gates": gates, "agents": agents, "work": work, "delivered": delivered})
+    # `station`: esta pasta não tem demanda própria; é de onde o maestro olha todos os trens do projeto
+    return {"project": os.path.basename(root), "at": int(time.time() * 1000), "trips": trips, "station": not certs.demand(root),
+            "delivered": tasks.delivered_trips(root), "fired": [line.strip() for line in fired(root, 6)],
+            "memoryPending": __import__("memory_cycle").pending(root)}
 
 
 def pick(names, wanted):

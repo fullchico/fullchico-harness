@@ -118,10 +118,33 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const data = await read($, snapshot)
-    const live = (data?.trips ?? []).filter(t => t.departed || t.planned)
+    const all = (data?.trips ?? []).filter(t => t.departed || t.planned)
+    // A faixa é da sessão, e a sessão está numa pasta: mostra a viagem desta pasta. As outras do projeto viram um
+    // contador, e seguem a um clique no Studio. Da estação (pasta sem demanda própria) o maestro vê todas.
+    const live = data?.station ? all : all.filter(t => t.here)
+    const elsewhere = all.length - live.length
+    const owing = data?.memoryPending ?? []
 
-    if (e.props.hasSurvey || live.length === 0) {
+    if (e.props.hasSurvey || (live.length === 0 && owing.length === 0 && elsewhere === 0)) {
       return next(e)
+    }
+
+    // Nada desta pasta em viagem: a faixa fica só com o que sobra saber (memória por atualizar, viagens de
+    // outras pastas) e com o caminho para o estúdio.
+    if (live.length === 0) {
+      const { Box, Button, Text } = $.ui.resolve(e)
+      const under = await next(e)
+      const line = (
+        <Box flexDirection="row" alignItems="center" gap={2} width={e.surface === 'terminal' ? e.props.bodyColumns : undefined}>
+          <Text bold>🚆 FullChico Harness</Text>
+          {owing.length > 0 && <Text color="warning">✎ memory pending: {owing.join(', ')}</Text>}
+          {elsewhere > 0 && <Text dimColor>+{elsewhere} elsewhere</Text>}
+          <Box flexGrow={1} />
+          <Button key="studio" plain label="Studio" onPress={async () => { await openStudio($) }} />
+        </Box>
+      )
+
+      return under ? <Box flexDirection="column">{line}{under}</Box> : line
     }
 
     const { Box, Button, Text } = $.ui.resolve(e)
@@ -135,6 +158,7 @@ export const register: Register = on => {
         $.ui.toast('Could not open the studio; try ./tr studio in a terminal')
       }
     }
+    const rework = (trip: Trip) => trip.gates.reduce((sum, g) => sum + g.rejections, 0)
     const failed = (trip: Trip) => trip.gates.some(g => g.state === 'rejected' || g.state === 'owner')
     const tone = (trip: Trip) => (needsOwner(trip) ? 'warning' : failed(trip) ? 'error' : 'success')
 
@@ -145,7 +169,7 @@ export const register: Register = on => {
     const first = live.find(t => t.here) ?? live[0]!
     const head = (
       <Button key="tr" plain onPress={toggle}>
-        <Text color={tone(first)}>●</Text> tr
+        <Text bold>🚆 FullChico Harness</Text>
       </Button>
     )
     // Botões soltos na linha, um ao lado do outro: agrupados num fragmento a tela gráfica os empilha.
@@ -156,19 +180,28 @@ export const register: Register = on => {
       // Compacto: só ícone e contagem. O que cada número quer dizer aparece ao abrir Details.
       const rejected = first.gates.filter(g => g.state === 'rejected' || g.state === 'owner').length
       const waiting = first.agents.filter(a => a.state === 'owner').length + first.gates.filter(g => g.state === 'owner').length
+      // ↻ é o histórico: quantas vezes um portão reprovou nesta viagem, mesmo que já tenha sido refeito e aprovado.
+      const rework = first.gates.reduce((sum, g) => sum + g.rejections, 0)
+      const deliveries = (data.delivered || []).length
 
       return stack(
         <Box flexDirection="row" alignItems="center" gap={2} width={width}>
           {head}
-          <Text bold>{first.demand}</Text>
-          <Text dimColor>{STAGE[first.stage]}</Text>
-          <Text>☑ {first.tickets.done}/{first.tickets.total}</Text>
+          <Text bold color={tone(first)}>{first.demand}</Text>
+          {/* Entregue: ✓ com o total de entregas do projeto, no lugar da etapa. Em viagem: a etapa aqui e o total, apagado, no fim. */}
+          {first.delivered ? <Text color="success">✓ {Math.max(deliveries, 1)}</Text> : <Text dimColor>{STAGE[first.stage]}</Text>}
+          <Text color="suggestion">☑ {first.tickets.done}/{first.tickets.total}</Text>
           {first.stage === 'arrival' && (
-            <Text>◆ {first.gates.filter(g => g.state === 'ok').length}/{first.gates.length}</Text>
+            <Text color="merged">◆ {first.gates.filter(g => g.state === 'ok').length}/{first.gates.length}</Text>
           )}
           {rejected > 0 && <Text color="error">✗ {rejected}</Text>}
+          {rework > 0 && <Text color="claude">↻ {rework}</Text>}
           {waiting > 0 && <Text color="warning">⚠ {waiting}</Text>}
-          {live.length > 1 && <Text dimColor>+{live.length - 1}</Text>}
+          {owing.length > 0 && <Text color="remember">✎ {owing.length}</Text>}
+          {live.length + elsewhere > 1 && (
+            <Text dimColor>+{live.length - 1 + elsewhere}{elsewhere > 0 && live.length === 1 ? ' elsewhere' : ''}</Text>
+          )}
+          {!first.delivered && deliveries > 0 && <Text dimColor>✓ {deliveries}</Text>}
           <Box flexGrow={1} />
           {studioButton}
           {modeButton}
@@ -181,11 +214,13 @@ export const register: Register = on => {
       const waiting = trip.agents.filter(a => a.state === 'owner').map(a => a.name)
 
       return [
-        { label: trip.here ? 'trip · this folder' : 'trip', value: trip.demand, sub: STAGE[trip.stage], tone: tone(trip) },
+        { label: trip.here ? 'trip · this folder' : 'trip', value: trip.demand,
+          sub: trip.delivered ? '✓ delivered · terminals can be closed' : STAGE[trip.stage], tone: tone(trip) },
         { label: '☑ tickets', value: `${trip.tickets.done}/${trip.tickets.total}`,
           sub: trip.adjustments.total > 0 ? `adjustments ${trip.adjustments.done}/${trip.adjustments.total}` : 'no adjustments' },
         { label: '◆ gates', value: trip.stage === 'arrival' ? `${trip.gates.filter(g => g.state === 'ok').length}/${trip.gates.length}` : '—',
-          sub: bad.length > 0 ? `✗ rejected: ${bad.join(', ')}` : trip.stage === 'arrival' ? 'none rejected' : 'run at arrival',
+          sub: (bad.length > 0 ? `✗ rejected: ${bad.join(', ')}` : trip.stage === 'arrival' ? 'none rejected' : 'run at arrival')
+            + (rework(trip) > 0 ? ` · ↻ ${rework(trip)} redone` : ''),
           ...(bad.length > 0 ? { tone: 'error' as const } : {}) },
         { label: 'agents', value: String(trip.agents.length),
           sub: waiting.length > 0 ? `⚠ waiting for you: ${waiting.join(', ')}` : needsOwner(trip) ? '⚠ a gate waits for your decision' : trip.models.orchestrator || 'none open',
@@ -219,9 +254,9 @@ export const register: Register = on => {
       <Box flexDirection="column" width={width} gap={e.surface === 'desktop' ? 1 : 0}>
         <Box flexDirection="row" alignItems="center" gap={2}>
           {head}
-          <Text dimColor>{live.length} {live.length === 1 ? 'trip' : 'trips'}</Text>
+          <Text dimColor>{live.length} {live.length === 1 ? 'trip' : 'trips'}{elsewhere > 0 ? ` · +${elsewhere} elsewhere` : ''}{(data.delivered || []).length > 0 ? ` · ✓ ${data.delivered.length} delivered` : ''}</Text>
+          {owing.length > 0 && <Text color="warning">✎ memory pending: {owing.join(', ')}</Text>}
           <Box flexGrow={1} />
-          <Text bold>FullChico Harness</Text>
           {studioButton}
           {modeButton}
         </Box>

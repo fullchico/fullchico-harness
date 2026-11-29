@@ -215,6 +215,14 @@ def main(argv):
             print("Entrega pendente: corrija e execute `gate delivery` novamente.")
             return 1
         print("Entrega validada: portões de início, fim e passaportes concluídos.")
+        if not any(os.environ.get(k) for k in ("TR_ROLE", "FULLCHICO_ROLE", "TR_REPORT")):
+            # a sessão principal validou a entrega sem orquestrador: a memória entra no ciclo do mesmo jeito
+            try:
+                import certs
+                import memory_cycle
+                memory_cycle.mark_due(root, certs.demand(root))
+            except Exception:
+                pass
         return 0
     if not argv:
         return list_all(root, reg)

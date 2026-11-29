@@ -16,12 +16,13 @@ export type Trip = {
   tickets: { done: number; total: number }
   adjustments: { done: number; total: number; open: string[] }
   stage: 'station' | 'path' | 'arrival'
+  delivered: boolean
   gates: Gate[]
   agents: Agent[]
   work: { name: string; kind: 'ticket' | 'adjust'; state: 'done' | 'running' | 'open'; by: string; terminal: string }[]
 }
 
-export type Snapshot = { project: string; at: number; trips: Trip[]; delivered: { demand: string; trip: string; at: number }[]; fired: string[] }
+export type Snapshot = { project: string; at: number; station: boolean; trips: Trip[]; delivered: { demand: string; trip: string; at: number }[]; fired: string[]; memoryPending: string[] }
 
 declare module 'claude-code' {
   interface PluginState {

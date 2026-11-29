@@ -19,6 +19,13 @@ Two rules:
 - **The truth is the code.** A note is only saved if today's code confirms it. What the
   conversation said and the code does not show is discarded.
 
+## 0. One session at a time
+
+The memory belongs to the whole repository, and two demands can be delivered at the same moment by two
+sessions. Before anything else run `tr-harness dream begin`. If it answers that another session is updating the
+memory, stop here: that run processes the sessions of both demands. When you finish the last step, run
+`tr-harness dream end`: it releases the turn and settles the pending update of every delivered demand.
+
 ## 1. See what is there
 
 ```bash

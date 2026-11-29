@@ -258,6 +258,10 @@ def wait(root, seconds):
                 log = tasks.coordination(root, f"terminal-{session}.log")
                 terminal.stop(session, log)  # o orquestrador é descartável: relatou, é desmontado
                 print(f"(orquestrador desmontado: terminal `{session}` encerrado; o que passou pela tela dele: {log})")
+            import memory_cycle
+            due = memory_cycle.take_due(root)  # o relato era de entrega: a memória entra no mesmo passo
+            if due:
+                print("\n" + due)
             return 0
         if not session or not terminal.alive(session):
             print("o orquestrador encerrou sem gravar o relato: confira `tr-harness status` e abra outro a partir dos "
