@@ -786,7 +786,8 @@ def _review_in_terminal(root, choice, prompt, folder, gate_name, agent):
                      f"the LAST thing you do, write your whole answer, ending with the three lines (VERDICT, COMMIT, "
                      f"SUMMARY), to `{report}` (a folder ignored by git, outside the content you are judging).\n")
     session = terminal.name("rev", gate_name, choice["model"])
-    terminal.open_agent(root, session, choice["cli"], _runtime_model(choice), request, {"TR_ROLE": "reviewer", "TR_REPORT": report},
+    terminal.open_agent(root, session, choice["cli"], _runtime_model(choice), request,
+                        {"TR_ROLE": "reviewer", "TR_REPORT": report, "TR_TRIP": __import__("tasks").trip(root) or ""},
                         record=os.path.join(folder, "terminal.raw.log"))
     deadline, since = time.monotonic() + 1500, None
     while not os.path.isfile(report):

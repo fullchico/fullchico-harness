@@ -449,6 +449,123 @@ class StudioServerTest(Base):
             self.assertEqual(call("/outro-segredo/open", b"agent=exec-01-soma-haiku")[0], 404)
             self.assertEqual(call("/segredo/open", b"agent=exec-01-soma-haiku")[0], 303)
             self.assertEqual(opened, ["exec-01-soma-haiku"])
+            overview = call("/segredo")[1]
+            self.assertIn("Open details", overview, "a visão geral resume cada viagem e leva à página dela")
+            self.assertNotIn("END GATES", overview)
+            status, detail = call("/segredo/trip/pedido")
+            self.assertEqual(status, 200)
+            self.assertIn("END GATES", detail, "os detalhes ficam na página da viagem")
+            self.assertNotIn("Open details", detail)
+            self.assertEqual(call("/segredo/trip/nao-existe")[0], 303, "viagem que não existe volta à visão geral")
+
+
+class MemoryCycleTest(Base):
+    def hook(self, script, payload, **env):
+        import subprocess
+        clean = {k: v for k, v in os.environ.items() if k not in ("TR_ROLE", "FULLCHICO_ROLE", "TR_REPORT")}
+        out = subprocess.run([sys.executable, str(ROOT / "plugins/tr/scripts" / script)], input=json.dumps(dict(payload, cwd=self.root)),
+                             capture_output=True, text=True, env=dict(clean, CLAUDE_PROJECT_DIR=self.root, **env))
+        return json.loads(out.stdout) if out.stdout.strip() else None
+
+    def test_the_memory_is_checked_before_planning_and_updated_at_every_delivery(self):
+        """Caso real: o `memory-dream` era um parágrafo no fim de uma skill, preso a uma marca que o fluxo novo
+        não escreve mais; em nove entregas seguidas ninguém atualizou a memória. Agora são gatilhos."""
+        import memory_cycle
+        ask = {"hook_event_name": "UserPromptSubmit", "prompt": "/tr:process-plan quero uma tela de clientes"}
+        self.assertIsNone(self.hook("memory_cycle.py", ask), "sem o plugin de memória no projeto, não há o que lembrar")
+        settings = self.repo / ".claude/settings.json"
+        data = json.loads(settings.read_text()) if settings.exists() else {}
+        data.setdefault("enabledPlugins", {})["memory@fullchico"] = True
+        settings.write_text(json.dumps(data))
+        got = self.hook("memory_cycle.py", ask)
+        self.assertIn("memory check", got["hookSpecificOutput"]["additionalContext"], "antes da entrevista: conferir")
+        loaded = {"hook_event_name": "PostToolUse", "tool_name": "Skill", "tool_input": {"skill": "tr:process-plan"}}
+        self.assertIn("memory check", self.hook("memory_cycle.py", loaded)["hookSpecificOutput"]["additionalContext"])
+        self.assertIsNone(self.hook("memory_cycle.py", dict(ask, prompt="como estamos? e o /tr:process-plan?")))
+        self.assertIsNone(self.hook("memory_cycle.py", dict(loaded, tool_input={"skill": "tr:memory-dream"})))
+
+        stop = {"hook_event_name": "Stop"}
+        self.assertIsNone(self.hook("delivery_stop.py", stop), "sem entrega pendente, a parada é livre")
+        memory_cycle.mark_due(self.root, "pedido")  # o relato de entrega do orquestrador
+        self.assertIsNone(self.hook("delivery_stop.py", stop, FULLCHICO_ROLE="execution"), "um peixe não recebe o aviso")
+        blocked = self.hook("delivery_stop.py", stop)
+        self.assertEqual(blocked["decision"], "block")
+        self.assertIn("/tr:memory-dream", blocked["reason"])
+        self.assertIn("`pedido`", blocked["reason"])
+        self.assertIsNone(self.hook("delivery_stop.py", stop), "o aviso chega uma vez: é gatilho, não trava")
+
+        memory_cycle.mark_due(self.root, "pedido")
+        self.assertEqual(memory_cycle.pending(self.root), ["pedido"], "avisado, mas a memória ainda não foi atualizada: segue pendente")
+        (self.repo / "src/soma.py").write_text("def soma(a, b): return a + b + 0\n")  # outra entrega: o código mudou
+        memory_cycle.mark_due(self.root, "pedido")
+        self.assertIn("/tr:memory-dream", memory_cycle.take_due(self.root), "quem está na espera do relato recebe ali mesmo")
+        self.assertIsNone(memory_cycle.take_due(self.root))
+
+    def test_two_demands_delivered_side_by_side_each_keep_their_own_reminder(self):
+        """Dois orquestradores: o recado é da entrega de cada demanda, e só uma sessão atualiza a memória por vez."""
+        import io
+        from contextlib import redirect_stdout
+        import memory_cycle
+        settings = self.repo / ".claude/settings.json"
+        data = json.loads(settings.read_text()) if settings.exists() else {}
+        data.setdefault("enabledPlugins", {})["memory@fullchico"] = True
+        settings.write_text(json.dumps(data))
+        pointer = self.repo / ".claude/current-demand"
+        memory_cycle.mark_due(self.root, "pedido")
+        pointer.write_text("financeiro\n")  # a outra demanda, com o estado dela
+        memory_cycle.mark_due(self.root, "financeiro")
+        self.assertEqual(sorted(memory_cycle.pending(self.root)), ["financeiro", "pedido"], "uma entrega não apaga o recado da outra")
+        self.assertIn("`financeiro`", memory_cycle.take_due(self.root), "a sessão do financeiro recebe o do financeiro")
+        pointer.write_text("pedido\n")
+        self.assertIn("`pedido`", memory_cycle.take_due(self.root))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(memory_cycle.dream(self.root, "begin"), 0)
+            self.assertEqual(memory_cycle.dream(self.root, "begin"), 1, "outra sessão já está atualizando: esta não roda em paralelo")
+            self.assertEqual(memory_cycle.dream(self.root, "end"), 0)
+            self.assertEqual(memory_cycle.pending(self.root), [], "uma atualização quita as duas entregas")
+            self.assertEqual(memory_cycle.dream(self.root, "begin"), 0, "a vez foi solta")
+            memory_cycle.dream(self.root, "end")
+
+
+class ParallelReviewersTest(Base):
+    def test_a_gate_shows_its_own_reviewer_and_not_the_one_of_a_parallel_demand(self):
+        """Achado no teste das duas clínicas: o portão `bugs` de uma demanda mostrava o terminal do revisor `bugs`
+        da outra, porque os dois terminais têm o mesmo prefixo."""
+        from unittest import mock
+        import terminal
+        import watch_cli
+        roster = {"rev-quality-haiku": {"demand": "pedido", "at": 1}, "rev-quality-haiku-2": {"demand": "outra", "at": 2}}
+        with mock.patch.object(watch_cli, "sessions", return_value=list(roster)), \
+                mock.patch.object(terminal, "roster", return_value=roster), mock.patch.object(terminal, "read", return_value="revisando"):
+            trip = watch_cli.snapshot(self.root)["trips"][0]
+            text = "\n".join(watch_cli.journey(self.root, list(roster)))
+        self.assertEqual([a["name"] for a in trip["agents"]], ["rev-quality-haiku"], "só os agentes desta demanda")
+        gate = next(g for g in trip["gates"] if g["name"] == "quality")
+        self.assertEqual(gate["terminal"], "rev-quality-haiku")
+        self.assertNotIn("rev-quality-haiku-2", text)
+        import tasks
+        mine = tasks.trip(self.root, create=True)
+        signed = {"rev-quality-haiku": {"demand": "pedido", "trip": "pedido-000000", "at": 1},  # da viagem anterior da mesma demanda
+                  "rev-quality-haiku-2": {"demand": "pedido", "trip": mine, "at": 2}}
+        with mock.patch.object(watch_cli, "sessions", return_value=list(signed)), \
+                mock.patch.object(terminal, "roster", return_value=signed), mock.patch.object(terminal, "read", return_value="revisando"):
+            agents = [a["name"] for a in watch_cli.snapshot(self.root)["trips"][0]["agents"]]
+        self.assertEqual(agents, ["rev-quality-haiku-2"], "com a assinatura, nem a mesma demanda de outra viagem se mistura")
+        loose = ["exec-99-aqui", "exec-99-noutra-pasta"]  # terminais que o registro não conhece
+        with mock.patch.object(watch_cli, "sessions", return_value=loose), mock.patch.object(terminal, "roster", return_value={}), \
+                mock.patch.object(watch_cli, "where_is", return_value={"exec-99-aqui": os.path.realpath(self.root) + "/.claude/worktrees/tr-seat-1",
+                                                                      "exec-99-noutra-pasta": "/outra/demanda"}), \
+                mock.patch.object(terminal, "read", return_value="x"):
+            agents = [a["name"] for a in watch_cli.snapshot(self.root)["trips"][0]["agents"]]
+        self.assertEqual(agents, ["exec-99-aqui"], "sem registro, o terminal é da viagem em cuja pasta ele está")
+
+
+class NoTmuxTest(unittest.TestCase):
+    def test_without_tmux_no_terminal_is_located_and_the_panel_still_reads(self):
+        from unittest import mock
+        import watch_cli
+        with mock.patch.object(watch_cli.terminal, "executable", return_value=None):
+            self.assertEqual(watch_cli.where_is("/"), {})
 
 
 class DeliveredTest(Base):
@@ -470,9 +587,12 @@ class DeliveredTest(Base):
             self.assertEqual([(d["demand"], d["trip"]) for d in after["delivered"]], [("pedido", first)])
         with mock.patch.object(watch_cli, "sessions", return_value=["orq-pedido-sonnet"]), \
                 mock.patch.object(terminal, "read", return_value="relatei"), mock.patch.object(terminal, "roster", return_value={}):
-            self.assertEqual(len(watch_cli.snapshot(self.root)["trips"]), 1, "com terminal ainda de pé, continua visível")
+            still = watch_cli.snapshot(self.root)["trips"]
+            self.assertEqual(len(still), 1, "com terminal ainda de pé, continua visível")
+            self.assertTrue(still[0]["delivered"], "e marcada como entregue: o que sobra é desmontar")
         import studio_page
         self.assertIn("DELIVERED", studio_page.page(after))
+        self.assertIn("✓ delivered", studio_page.page({"project": "app", "trips": still, "fired": []}))
 
 
 class StudioPageTest(unittest.TestCase):

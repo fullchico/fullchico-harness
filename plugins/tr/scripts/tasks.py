@@ -338,6 +338,17 @@ def delivered_trips(root, limit=5):
     return sorted(found, key=lambda item: -item["at"])[:limit]
 
 
+def last_trip(root):
+    """A assinatura da viagem desta demanda, em curso ou já entregue (para mostrar; quem decide de quem é um
+    vagão usa `trip`, que só devolve a viagem em curso)."""
+    import json
+    try:
+        with open(coordination(root, "trip.json"), encoding="utf-8") as stream:
+            return json.load(stream).get("id") or ""
+    except (OSError, ValueError):
+        return ""
+
+
 def close_trip(root):
     """A viagem chegou (relato de entrega): a próxima partida desta demanda ganha outra assinatura."""
     import json

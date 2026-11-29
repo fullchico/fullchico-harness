@@ -7,6 +7,7 @@ const TRIP: Trip = {
   demand: 'financeiro', trip: 'financeiro-3fa91c', folder: 'financeiro', here: true, branch: 'financeiro',
   accepted: true, planned: true, departed: true, departedAt: 0,
   models: { orchestrator: 'claude:sonnet', executors: 'codex:terra', reviewers: 'claude:sonnet' },
+  delivered: false,
   tickets: { done: 3, total: 3 }, adjustments: { done: 1, total: 2, open: ['adjust-02-x'] }, stage: 'arrival',
   gates: [
     { name: 'build', state: 'ok', rejections: 0, limit: 3, by: 'command', note: '', terminal: '' },
@@ -19,7 +20,7 @@ const TRIP: Trip = {
     { name: 'exec-02-x-terra', role: 'executor', state: 'owner', tail: ['Trust this folder?'], model: 'terra' },
   ],
 }
-const SNAPSHOT: Snapshot = { project: 'app', at: 0, trips: [TRIP], delivered: [], fired: ['16:25:53  gravação do dono: gates --accept'] }
+const SNAPSHOT: Snapshot = { project: 'app', at: 0, station: false, trips: [TRIP], delivered: [], memoryPending: [], fired: ['16:25:53  gravação do dono: gates --accept'] }
 
 const BAND = {
   plugin: 'tr',
@@ -62,16 +63,16 @@ test('the band is icons and counters when compact, opens its columns on Details 
     expect(await ui.find({ type: 'Text', text: /◆ 1\/3/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /✗ 1/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /⚠ 1/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /\+1/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /\+1 elsewhere/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /lista-de-espera/ })).toBeUndefined() // a outra pasta não entra na faixa
     expect(await ui.find({ key: 'studio' })).toBeDefined()
 
     await ui.press({ key: 'details' })
     expect(await ui.find({ type: 'Text', text: /FullChico Harness/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /2 trips/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /1 trip · \+1 elsewhere/ })).toBeDefined()
     if (surface === 'desktop') {
       expect(await ui.find({ type: 'Svg' })).toBeDefined()
     } else {
-      expect(await ui.find({ type: 'Text', text: /lista-de-espera/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /✗ rejected: e2e/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /⚠ waiting for you: exec-02-x-terra/ })).toBeDefined()
     }
@@ -150,5 +151,54 @@ test('a fish terminal gets no band: the studio is the maestro\'s', async ($, on)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  await ui.unmount()
+})
+
+test('a delivered demand whose memory was not updated stays on the band', async ($, on) => {
+  await start($, on, { ...SNAPSHOT, trips: [], memoryPending: ['financeiro'] })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /memory pending/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /financeiro/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('from the station the maestro sees every trip of the project', async ($, on) => {
+  const other = { ...TRIP, demand: 'lista-de-espera', here: false }
+  await start($, on, { ...SNAPSHOT, station: true, trips: [other, { ...other, demand: 'financeiro' }] })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'details' })
+  expect(await ui.find({ type: 'Text', text: /2 trips/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /lista-de-espera/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a folder whose own trip is over shows only that other trips exist', async ($, on) => {
+  await start($, on, { ...SNAPSHOT, trips: [{ ...TRIP, demand: 'lista-de-espera', here: false }] })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /\+1 elsewhere/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /lista-de-espera/ })).toBeUndefined()
+  expect(await ui.find({ key: 'studio' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a delivered trip that still has a terminal says so, in green', async ($, on) => {
+  await start($, on, { ...SNAPSHOT, trips: [{ ...TRIP, delivered: true, gates: TRIP.gates.map(g => ({ ...g, state: 'ok' as const })), agents: TRIP.agents.slice(0, 1) }] })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^✓ 1$/ }))?.props.color).toBe('success')
+  await ui.press({ key: 'details' })
+  expect(await ui.find({ type: 'Text', text: /✓ delivered · terminals can be closed/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the band counts the deliveries of the project and how often a gate rejected, even after it was redone', async ($, on) => {
+  await start($, on, { ...SNAPSHOT, delivered: [{ demand: 'a', trip: 'a-1', at: 1 }, { demand: 'b', trip: 'b-1', at: 2 }],
+    trips: [{ ...TRIP, delivered: true, gates: TRIP.gates.map(g => ({ ...g, state: 'ok' as const, rejections: 1 })) }] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^✓ 2$/ }))?.props.color).toBe('success')
+  expect(await ui.find({ type: 'Text', text: new RegExp(`↻ ${TRIP.gates.length}`) })).toBeDefined()
   await ui.unmount()
 })

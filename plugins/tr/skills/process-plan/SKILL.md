@@ -286,8 +286,10 @@ when that command passes. After the audit nothing enters the branch except the c
 PR, push or remote if the project did not configure them as a gate. At the start of the final response write
 `DELIVERY: done`; the Stop hook checks the certificates again.
 
-**Learn from the delivery.** When the main session receives `DELIVERY: done` and the project has the
-`memory` plugin, it runs `/tr:memory-dream` right away, on its own, without asking the owner: what this
-demand's sessions taught becomes notes while it is fresh. It does not block the delivery and is not a
-gate; it is the loop that closes it. Report the new notes with the delivery result. Intermediate replies and questions
+**Learn from the delivery.** When the delivery is reported (the orchestrator's `report done`, which is what
+`tr-harness orchestrate --wait` hands you), and the project has the `memory` plugin, run `/tr:memory-dream`
+right away, on your own, without asking the owner: what this demand's sessions taught becomes notes while it
+is fresh. The harness reminds you itself, at the report or at your next stop, so the cycle closes at every
+delivery: check the memory before planning, update it when delivering. It does not block the delivery and is
+not a gate. Report the new notes with the delivery result. Intermediate replies and questions
 do not use this mark. Git is initialized by the installer; push and PR are separate actions.

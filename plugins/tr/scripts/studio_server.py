@@ -57,19 +57,27 @@ def handler(root, token, touch):
 
         def do_GET(self):
             touch()
-            if self.path.rstrip("/") != f"/{token}":
+            path = self.path.rstrip("/")
+            if path != f"/{token}" and not path.startswith(f"/{token}/trip/"):
                 return self._send(404, "not found", "text/plain")
-            self._send(200, studio_page.page(watch_cli.snapshot(root), base=f"/{token}"))
+            data = watch_cli.snapshot(root)
+            only = urllib.parse.unquote(path[len(f"/{token}/trip/"):]) if path != f"/{token}" else None
+            if only and only not in [t["demand"] for t in data["trips"]]:
+                return self._send(303, headers=[("Location", f"/{token}")])  # a viagem acabou ou nunca existiu: volta à visão geral
+            self._send(200, studio_page.page(data, base=f"/{token}", only=only))
 
         def do_POST(self):
             touch()
             if self.path != f"/{token}/open":
                 return self._send(404, "not found", "text/plain")
             size = min(int(self.headers.get("Content-Length") or 0), 2048)
-            name = (urllib.parse.parse_qs(self.rfile.read(size).decode("utf-8", "replace")).get("agent") or [""])[0]
+            form = urllib.parse.parse_qs(self.rfile.read(size).decode("utf-8", "replace"))
+            name, back = (form.get("agent") or [""])[0], (form.get("back") or [""])[0]
             if name in watch_cli.sessions(root):  # só um agente deste repositório, pelo nome que o tmux dá
                 open_window(name)
-            self._send(303, headers=[("Location", f"/{token}")])
+            # volta para a página de onde veio, se ela é desta casa; senão, para a visão geral
+            home = f"/{token}"
+            self._send(303, headers=[("Location", back if back.startswith(home + "/trip/") and "\n" not in back and "\r" not in back else home)])
     return Studio
 
 

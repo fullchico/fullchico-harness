@@ -54,6 +54,9 @@ def main(argv):
         try:
             import tasks
             tasks.close_trip(root)  # chegou: a próxima partida desta demanda é outra viagem, com outra assinatura
+            import certs
+            import memory_cycle
+            memory_cycle.mark_due(root, certs.demand(root))  # a entrega fica devendo a atualização da memória
         except Exception:
             pass
     dismantle_later(root)
