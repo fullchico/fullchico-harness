@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """`tr-harness watch`: o painel do dono. Num segundo terminal, mostra ao vivo o quadro da demanda e as últimas
 linhas de cada terminal de peixe deste projeto (orquestrador, executores, revisores). Só lê; não interfere."""
+import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -209,6 +211,112 @@ def frame(root, lines):
     return "\n".join(out)
 
 
+def snapshot(root):
+    """O mesmo que o painel mostra, como dados: é o que o estúdio (a faixa e o painel dentro do Claude Code) lê.
+    Uma entrada por viagem deste repositório; nada aqui muda coisa alguma."""
+    import attempts
+    import certs
+    import registry
+    import tasks
+    names = sessions(root)
+    known = terminal.roster(root)
+    seats = os.sep + os.path.join(".claude", "worktrees") + os.sep
+    places = [root] + [p for p in folders(root) if p != root and seats not in p + os.sep and certs.demand(p)]
+    trips = []
+    for place in places:
+        demand = certs.demand(place)
+        if not demand:
+            continue
+        try:
+            reg = registry.load(place) or {"gates": {}}
+        except registry.RegistryError:
+            continue
+
+        def read(name, place=place):
+            try:
+                with open(tasks.coordination(place, name), encoding="utf-8") as stream:
+                    return json.load(stream)
+            except (OSError, ValueError):
+                return {}
+        run, orq = read("run.json"), read("orchestrator.json")
+        tickets, adjusts = tasks.tickets(place), tasks.adjustments(place)
+        done = lambda items: sum(1 for f in items.values() if f.get("status", "").lower() == "done")  # noqa: E731
+        doc, gates = certs.document(place), []
+        for name in registry.required(place, "end", reg):
+            gate = reg["gates"][name]
+            found = [e for e in certs.entries(place, doc) if e["name"] == name]
+            tries = attempts.status(place, name, gate)
+            live = [n for n in names if n.startswith(f"rev-{name}-")]
+            if registry.satisfied(place, name, reg):
+                state = "ok"
+            elif tries.get("intervention"):
+                state = "owner"
+            elif live:
+                state = "reviewing"
+            elif found and found[-1]["verdict"] == "REJECTED" and found[-1]["key"] == registry.stamp_key(place, gate):
+                state = "rejected"
+            else:
+                state = "pending"
+            seen = sorted((n for n, v in known.items() if n.startswith(f"rev-{name}-") and (v or {}).get("demand") == demand),
+                          key=lambda n: (known[n] or {}).get("at", 0))
+            gates.append({"name": name, "state": state, "rejections": tries["rejections"], "limit": gate.get("attempts", 3),
+                          "by": gate.get("agent") or gate["signs"], "note": found[-1]["summary"][:120] if state == "rejected" else "",
+                          "terminal": (live or seen[-1:] or [""])[-1]})
+        agents = []
+        for name in names:
+            mine = (known.get(name) or {}).get("demand") if name in known else (name[4:].rsplit("-", 1)[0] if name.startswith("orq-") else demand)
+            if mine != demand:
+                continue
+            try:
+                screen = terminal.read(name, 80)
+                state = "owner" if terminal.waiting_on_human(screen) else "working"
+                tail = [line[:160] for line in screen.splitlines()[-6:]]
+            except terminal.Unavailable:
+                state, tail = "ended", []
+            agents.append({"name": name, "role": {"orq": "orchestrator", "exec": "executor", "rev": "reviewer"}.get(name.split("-")[0], ""),
+                           "state": state, "tail": tail, "model": name.rsplit("-", 1)[-1]})
+        try:
+            flying = {str(item) if not isinstance(item, dict) else str(item.get("ticket") or item.get("path") or "") for item in tasks._raw_in_flight(place)}
+        except Exception:
+            flying = set()
+        ran = {}  # item → o último executor em terminal que o pegou (os registros de execução desta viagem)
+        try:
+            import glob
+            import models_cli
+            import orchestrate_cli
+            for record in sorted(glob.glob(os.path.join(models_cli._state_dir(place), "*", "dispatch.json"))):
+                with open(record, encoding="utf-8") as stream:
+                    data = json.load(stream)
+                if data.get("ticket") and orchestrate_cli.same_trip(place, data):
+                    session = data.get("session") or ""
+                    ran[data["ticket"]] = {"terminal": session, "by": f"{data.get('cli', '')}:{session.rsplit('-', 1)[-1]}".strip(":")}
+        except Exception:
+            pass
+        work = [{"name": os.path.basename(path)[:-3], "kind": kind,
+                 "state": "done" if fields.get("status", "").lower() == "done" else ("running" if path in flying else "open"),
+                 "by": (ran.get(path) or {}).get("by", ""), "terminal": (ran.get(path) or {}).get("terminal", "")}
+                for kind, items in (("ticket", tickets), ("adjust", adjusts)) for path, fields in sorted(items.items())]
+        # Entregue e sem terminal de pé: a viagem acabou e sai da lista das vivas (fica nas entregues).
+        done_ids = {item["trip"] for item in tasks.delivered_trips(place, 50) if item["demand"] == re.sub(r"[^\w.-]", "_", demand)}
+        if done_ids and not tasks.trip(place) and not agents:
+            continue
+        open_adjusts = [os.path.basename(p)[:-3] for p, f in adjusts.items() if f.get("status", "").lower() != "done"]
+        arrived = bool(tickets) and not tasks.open_work(place)
+        trips.append({
+            "demand": demand, "trip": tasks.trip(place) or "", "folder": os.path.basename(place), "here": place == root,
+            "branch": subprocess.run(["git", "branch", "--show-current"], cwd=place, capture_output=True, text=True).stdout.strip(),
+            "accepted": bool(certs.criterion(place)) and certs.accepted(place), "planned": bool(certs.criterion(place)),
+            "departed": bool(orq), "departedAt": int(orq.get("at", 0) * 1000) if orq else 0,
+            "models": {"orchestrator": f"{orq.get('cli', '')}:{orq.get('model') or ''}".strip(":") if orq else "",
+                       "executors": run.get("executors") or "", "reviewers": run.get("reviewers") or ""},
+            "tickets": {"done": done(tickets), "total": len(tickets)},
+            "adjustments": {"done": done(adjusts), "total": len(adjusts), "open": open_adjusts},
+            "stage": "station" if not orq else ("arrival" if arrived else "path"),
+            "gates": gates, "agents": agents, "work": work})
+    return {"project": os.path.basename(root), "at": int(time.time() * 1000), "trips": trips,
+            "delivered": tasks.delivered_trips(root), "fired": [line.strip() for line in fired(root, 6)]}
+
+
 def pick(names, wanted):
     """O agente pedido: nome exato, começo do nome ou trecho dele. Devolve (nome, None) ou (None, candidatos)."""
     if not wanted:
@@ -222,9 +330,16 @@ def pick(names, wanted):
     return None, []
 
 
-def attach(root, wanted):
-    """`./tr a [nome]`: o dono entra no terminal de um agente deste projeto. Sem nome, escolhe numa lista."""
+def attach(root, wanted, window=False):
+    """`./tr a [nome]`: o dono entra no terminal de um agente deste projeto. Sem nome, escolhe numa lista.
+    Com `--window` abre uma janela de terminal nova nele (é o que a faixa do Claude Code chama num clique)."""
     names = sessions(root)
+    if window:
+        import studio_server
+        if wanted not in names:  # o nome exato de um agente deste repositório, como o tmux o lista
+            print(f"`{wanted}` não é um agente aberto deste projeto.", file=sys.stderr)
+            return 1
+        return 0 if studio_server.open_window(wanted) else 1
     if not names:
         print("nenhum agente aberto neste projeto agora.")
         return 1
@@ -331,12 +446,20 @@ def main(argv):
     if not terminal.executable():
         print("o painel precisa do tmux", file=sys.stderr)
         return 1
+    if "--json" in argv:
+        try:
+            print(json.dumps(snapshot(root), ensure_ascii=False))
+            return 0
+        except Exception as error:  # quem lê é uma tela: melhor um erro curto do que um rastro
+            print(json.dumps({"error": f"{type(error).__name__}: {error}"[:200]}))
+            return 1
     if len(argv) in (2, 3) and argv[0] == "--mirror":
         return mirror(argv[1], argv[2] if len(argv) == 3 else None)
     if argv and argv[0] == "--view":
         return 0 if view(root) else 1
     if argv and argv[0] == "--attach":
-        return attach(root, argv[1] if len(argv) > 1 else "")
+        rest = [a for a in argv[1:] if a != "--window"]
+        return attach(root, rest[0] if rest else "", "--window" in argv)
     lines = int(argv[argv.index("--lines") + 1]) if "--lines" in argv and argv[-1].isdigit() else 8
     if "--once" in argv:
         print(frame(root, lines))

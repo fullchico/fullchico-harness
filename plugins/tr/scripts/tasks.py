@@ -320,6 +320,24 @@ def trip(root, create=False):
     return data["id"]
 
 
+def delivered_trips(root, limit=5):
+    """As últimas viagens entregues deste repositório, a mais recente primeiro: [{demand, trip, at}]."""
+    import glob
+    import json
+    import ledger
+    found = []
+    for path in glob.glob(os.path.join(ledger.state_dir(root) or "-", "demands", "*", "trip.json")):
+        try:
+            with open(path, encoding="utf-8") as stream:
+                data = json.load(stream)
+        except (OSError, ValueError):
+            continue
+        if data.get("closed") and data.get("id"):
+            found.append({"demand": os.path.basename(os.path.dirname(path)), "trip": data["id"],
+                          "at": int(data.get("closedAt", data.get("at", 0)) * 1000)})
+    return sorted(found, key=lambda item: -item["at"])[:limit]
+
+
 def close_trip(root):
     """A viagem chegou (relato de entrega): a próxima partida desta demanda ganha outra assinatura."""
     import json
@@ -328,6 +346,7 @@ def close_trip(root):
         with open(path, encoding="utf-8") as stream:
             data = json.load(stream)
         data["closed"] = True
+        data["closedAt"] = __import__("time").time()
         with open(path, "w", encoding="utf-8") as stream:
             json.dump(data, stream)
     except (OSError, ValueError):
