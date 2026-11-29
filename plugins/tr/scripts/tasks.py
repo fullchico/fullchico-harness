@@ -313,26 +313,71 @@ def trip(root, create=False):
     if not create:
         return None
     slug = re.sub(r"[^\w.-]", "_", certs.demand(root) or "viagem")
-    data = {"id": f"{slug}-{uuid.uuid4().hex[:6]}", "at": __import__("time").time()}
+    taken = {item["trip"] for item in delivered_trips(root)}
+    while True:  # a assinatura nomeia o retrato da entrega: nunca repete a de uma viagem já entregue
+        name = f"{slug}-{uuid.uuid4().hex[:6]}"
+        if name not in taken:
+            break
+    data = {"id": name, "at": __import__("time").time()}
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as stream:
         json.dump(data, stream)
     return data["id"]
 
 
-def delivered_trips(root, limit=5):
-    """As últimas viagens entregues deste repositório, a mais recente primeiro: [{demand, trip, at}]."""
+def _history(root):
+    import ledger
+    return os.path.join(ledger.state_dir(root) or "-", "history")
+
+
+def record_delivery(root, record):
+    """Guarda o retrato da viagem entregue, um arquivo por viagem. É só para consulta: fica na pasta de estado
+    desta máquina, fora do Git, nenhum agente o lê e nada decide com base nele; apagado, só some do estúdio."""
+    import json
+    name = re.sub(r"[^\w.-]", "_", record.get("trip") or "")
+    if not name:
+        return
+    os.makedirs(_history(root), exist_ok=True)
+    with open(os.path.join(_history(root), name + ".json"), "w", encoding="utf-8") as stream:
+        json.dump(record, stream)
+
+
+def delivery(root, trip_id):
+    """O retrato guardado da viagem `trip_id`, ou None."""
+    import json
+    if not trip_id or re.sub(r"[^\w.-]", "_", trip_id) != trip_id:
+        return None
+    try:
+        with open(os.path.join(_history(root), trip_id + ".json"), encoding="utf-8") as stream:
+            data = json.load(stream)
+        return data if isinstance(data, dict) and data.get("trip") == trip_id else None
+    except (OSError, ValueError):
+        return None
+
+
+def delivered_trips(root, limit=None):
+    """As viagens entregues deste repositório, a mais recente primeiro: [{demand, trip, at, record}]. `record`
+    diz que há retrato guardado (`delivery`). A viagem em `trip.json` cobre a entrega feita antes de o retrato existir."""
     import glob
     import json
     import ledger
-    found = []
+    found, seen = [], set()
+    for path in glob.glob(os.path.join(_history(root), "*.json")):
+        try:
+            with open(path, encoding="utf-8") as stream:
+                data = json.load(stream)
+            found.append({"demand": re.sub(r"[^\w.-]", "_", data["demand"]), "trip": data["trip"],
+                          "at": int(data.get("deliveredAt", 0)), "record": True})
+            seen.add(data["trip"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
     for path in glob.glob(os.path.join(ledger.state_dir(root) or "-", "demands", "*", "trip.json")):
         try:
             with open(path, encoding="utf-8") as stream:
                 data = json.load(stream)
         except (OSError, ValueError):
             continue
-        if data.get("closed") and data.get("id"):
+        if data.get("closed") and data.get("id") and data["id"] not in seen:
             found.append({"demand": os.path.basename(os.path.dirname(path)), "trip": data["id"],
                           "at": int(data.get("closedAt", data.get("at", 0)) * 1000)})
     return sorted(found, key=lambda item: -item["at"])[:limit]
