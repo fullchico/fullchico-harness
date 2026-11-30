@@ -734,6 +734,89 @@ class CodexFreedomTest(unittest.TestCase):
             self.assertFalse(orchestrate_cli._without_rails("/x"), "o Claude não passa por esta conferência")
 
 
+class FasterTripTest(unittest.TestCase):
+    """O estudo de tempo de um projeto real: a partida pagava ~2 min a cada trem, o revisor ancorava no achado velho e a
+    vaga se preparava antes de devolver o comando."""
+
+    def setUp(self):
+        import subprocess
+        import tempfile
+        self.home = tempfile.mkdtemp()
+        self.old = os.environ.get("HOME")
+        os.environ["HOME"] = self.home
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+
+    def tearDown(self):
+        if self.old is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = self.old
+
+    def test_the_boarding_check_runs_once_per_demand_and_again_only_when_a_verifier_changes(self):
+        import orchestrate_cli
+        from unittest import mock
+        counter = os.path.join(self.root, "count")
+        reg = {"gates": {"a": {"stage": "end", "signs": "command", "command": f"echo x >> {counter}"},
+                         "b": {"stage": "end", "signs": "command", "command": f"echo x >> {counter}", "exclusive": True}}}
+        with mock.patch("certs.demand", return_value="pedido"):
+            first = orchestrate_cli.boarding(self.root, reg)
+            again = orchestrate_cli.boarding(self.root, reg)
+            self.assertEqual(open(counter).read().count("x"), 2, "a segunda partida não roda os verificadores de novo")
+            self.assertIn("first departure", again[0])
+            self.assertEqual(len(first), 2)
+            reg["gates"]["a"]["command"] = f"echo y >> {counter}"
+            orchestrate_cli.boarding(self.root, reg)
+            self.assertIn("y", open(counter).read(), "o verificador mudou: confere de novo")
+
+    def test_common_verifiers_run_together_and_exclusive_ones_alone(self):
+        import time
+        import orchestrate_cli
+        reg = {"gates": {n: {"stage": "end", "signs": "command", "command": "sleep 1"} for n in ("a", "b", "c")}}
+        began = time.monotonic()
+        lines = orchestrate_cli.preflight(self.root, reg)
+        self.assertLess(time.monotonic() - began, 2.5, "três de 1 s juntos, não 3 s em sequência")
+        self.assertTrue(all("passes" in line for line in lines))
+
+    def test_a_reviewer_cannot_read_the_trip_diary_and_others_can(self):
+        import guard
+        from unittest import mock
+        reg = {"gates": {"bugs": {"stage": "end", "signs": "agent", "agent": "tr:bug-hunter"}}}
+        read = {"file_path": "/p/docs/specs/pedido/progress/adjust-03-x.md"}
+        bash = {"command": "cat docs/specs/pedido/progress/adjust-03-x.md"}
+        self.assertTrue(guard.reads_progress("Read", read))
+        self.assertTrue(guard.reads_progress("Bash", bash))
+        self.assertFalse(guard.reads_progress("Bash", {"command": "pnpm test src/progress-bar.test.ts"}))
+        self.assertTrue(guard.is_reviewer({"agent_type": "tr:bug-hunter"}, reg))
+        self.assertFalse(guard.is_reviewer({"agent_type": "tr:orchestrator"}, reg))
+        with mock.patch.dict(os.environ, {"TR_ROLE": "reviewer"}):
+            self.assertTrue(guard.is_reviewer({}, reg))
+
+    def test_a_codex_reviewer_thinks_hard_and_reads_the_rule(self):
+        import terminal
+        self.assertIn('model_reasoning_effort=\\"high\\"', terminal.command("codex", "luna", "/tmp/p.md", {"TR_ROLE": "reviewer"}, "/tmp"))
+        self.assertNotIn("model_reasoning_effort", terminal.command("codex", "luna", "/tmp/p.md", {"TR_ROLE": "executor"}, "/tmp"))
+
+    def test_the_seat_is_prepared_in_the_executor_terminal_before_the_agent(self):
+        import subprocess
+        import terminal
+        from unittest import mock
+        sent = []
+        def fake(*args, **kwargs):
+            sent.append(args)
+            return mock.Mock(returncode=1 if args[0] == "has-session" else 0, stdout="", stderr="")
+        with mock.patch.object(terminal, "_run", side_effect=fake), mock.patch.object(terminal, "remember"):
+            terminal.open_agent("/p", "exec-01-x-haiku", "claude", "haiku", "/tmp/p.md", first="pnpm install")
+        line = [a for a in sent if a[0] == "new-session"][0][-1]
+        self.assertTrue(line.startswith("cd /p && pnpm install && "), line[:60])
+
+    def test_the_executor_tests_what_it_changed_and_the_arrival_runs_the_suite(self):
+        import models_cli
+        text = models_cli._request(self.root, "execution", "faça")
+        self.assertIn("tests that cover what you changed", text)
+        self.assertIn("whole suite runs once at the arrival", text)
+
+
 class NoTmuxTest(unittest.TestCase):
     def test_without_tmux_no_terminal_is_located_and_the_panel_still_reads(self):
         from unittest import mock

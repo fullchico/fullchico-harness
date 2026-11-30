@@ -28,27 +28,65 @@ def _flag(argv, name):
     return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else None
 
 
+def _check(root, gate, spec):
+    try:
+        run = subprocess.run(spec["command"], shell=True, cwd=root, capture_output=True, text=True, timeout=300)
+        text, code = (run.stdout + run.stderr), run.returncode
+    except subprocess.TimeoutExpired:
+        text, code = "timeout", 124
+    missing = code in (126, 127) or any(mark in text for mark in (
+        "command not found", "Missing script", "No such file or directory", "ENOENT", "not recognized", ": not found"))
+    state = "passes" if code == 0 else ("DOES NOT RUN" if missing else "runs and fails")
+    rows = [r.strip() for r in text.strip().splitlines() if r.strip()]
+    # a linha que explica: a primeira que fala de erro, não o rodapé do gerenciador de pacotes
+    last = next((r for r in rows if any(m in r for m in ("Missing script", "not found", "ENOENT", "No such file",
+                                                          "Error", "error")) and "complete log" not in r),
+                rows[-1] if rows else "")[:140]
+    return f"- `{gate}` (`{spec['command']}`): {state}" + (f": {last}" if code else "")
+
+
 def preflight(root, reg, every=False):
     """Embarque: roda uma vez cada verificador de comando dos portões de fim, para saber antes de partir se ele
-    funciona. `não roda` (comando ou script inexistente) é diferente de `reprova` (o trabalho ainda não existe)."""
-    lines = []
-    for gate, spec in sorted((reg.get("gates") or {}).items()):
-        if spec.get("signs") != "command" or not spec.get("command") or (spec.get("stage") != "end" and not every):
-            continue
-        try:
-            run = subprocess.run(spec["command"], shell=True, cwd=root, capture_output=True, text=True, timeout=300)
-            text, code = (run.stdout + run.stderr), run.returncode
-        except subprocess.TimeoutExpired:
-            text, code = "timeout", 124
-        missing = code in (126, 127) or any(mark in text for mark in (
-            "command not found", "Missing script", "No such file or directory", "ENOENT", "not recognized", ": not found"))
-        state = "passes" if code == 0 else ("DOES NOT RUN" if missing else "runs and fails")
-        rows = [r.strip() for r in text.strip().splitlines() if r.strip()]
-        # a linha que explica: a primeira que fala de erro, não o rodapé do gerenciador de pacotes
-        last = next((r for r in rows if any(m in r for m in ("Missing script", "not found", "ENOENT", "No such file",
-                                                              "Error", "error")) and "complete log" not in r),
-                    rows[-1] if rows else "")[:140]
-        lines.append(f"- `{gate}` (`{spec['command']}`): {state}" + (f": {last}" if code else ""))
+    funciona. `não roda` (comando ou script inexistente) é diferente de `reprova` (o trabalho ainda não existe).
+    Os comuns rodam juntos, como na chegada; os exclusivos depois, um por vez, na vez de cada um."""
+    import concurrent.futures
+    chosen = [(gate, spec) for gate, spec in sorted((reg.get("gates") or {}).items())
+              if spec.get("signs") == "command" and spec.get("command") and (spec.get("stage") == "end" or every)]
+    common = [(g, s) for g, s in chosen if not s.get("exclusive")]
+    alone = sorted(((g, s) for g, s in chosen if s.get("exclusive")),
+                   key=lambda item: (1 if item[1]["exclusive"] is True else item[1]["exclusive"], item[0]))
+    found = {}
+    if common:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(common)) as pool:
+            for gate, line in zip([g for g, _ in common], pool.map(lambda item: _check(root, *item), common)):
+                found[gate] = line
+    for gate, spec in alone:
+        found[gate] = _check(root, gate, spec)
+    return [found[gate] for gate, _ in chosen]
+
+
+def boarding(root, reg):
+    """A conferência de embarque vale para a demanda: roda na primeira partida e de novo só se um verificador mudou
+    ou se algum não rodava. Uma partida de ajuste não paga de novo os minutos de rodar todos os portões."""
+    import hashlib
+    verifiers = {g: [s.get("command"), s.get("exclusive")] for g, s in (reg.get("gates") or {}).items()
+                 if s.get("signs") == "command" and s.get("command") and s.get("stage") == "end"}
+    signature = hashlib.sha256(json.dumps(verifiers, sort_keys=True).encode()).hexdigest()[:16]
+    path = tasks.coordination(root, "boarding.json")
+    try:
+        with open(path, encoding="utf-8") as stream:
+            kept = json.load(stream)
+        if kept.get("signature") == signature and not any("DOES NOT RUN" in line for line in kept.get("lines") or []):
+            return [line + " (checked at this demand's first departure)" for line in kept["lines"]]
+    except (OSError, ValueError, AttributeError):
+        pass
+    lines = preflight(root, reg)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as stream:
+            json.dump({"signature": signature, "lines": lines}, stream)
+    except OSError:
+        pass
     return lines
 
 
@@ -364,7 +402,7 @@ def main(argv):
               "próximo commit o concluiria e traria trabalho que ninguém pediu. Mostre ao dono o que ficou e "
               f"conclua ou aborte (`git {pending} --abort`) com a decisão dele.", file=sys.stderr)
         return 1
-    checks = [] if "--print" in argv or "--no-preflight" in argv else preflight(root, reg)
+    checks = [] if "--print" in argv or "--no-preflight" in argv else boarding(root, reg)
     overlaps = shared_files(root)
     terminals = "--terminals" in argv
     if terminals and not executors:

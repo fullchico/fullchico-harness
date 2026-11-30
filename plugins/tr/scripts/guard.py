@@ -376,6 +376,26 @@ def owner_edit(root, payload, rel, agent_name):
     return 0
 
 
+PROGRESS = re.compile(r"docs/specs/[^\s'\"]*progress(/|\b)|(^|[\s'\"=])progress/(adjust|handoff|balance)")
+
+
+def is_reviewer(payload, reg=None):
+    """O revisor de um portão: em terminal (`TR_ROLE`), pelo `codex exec`/`claude -p` (`FULLCHICO_ROLE=review`) ou
+    como subagente do agente que o portão nomeia."""
+    if os.environ.get("TR_ROLE") == "reviewer" or os.environ.get("FULLCHICO_ROLE") == "review":
+        return True
+    agent = payload.get("agent_type")
+    return bool(agent) and agent in {g.get("agent") for g in ((reg or {}).get("gates") or {}).values()}
+
+
+def reads_progress(tool, ti):
+    """O revisor abrindo o diário da viagem: o veredito anterior o ancora no achado velho."""
+    if tool == "Bash":
+        return bool(PROGRESS.search(ti.get("command") or ""))
+    where = " ".join(str(ti.get(k) or "") for k in ("file_path", "path", "pattern", "glob"))
+    return bool(PROGRESS.search(where)) or "/progress/" in where
+
+
 def fish_role(payload):
     """`orchestrator`, `executor`, `fish` (revisor ou outro subagente) ou None (a sessão do maestro, que é livre)."""
     agent = payload.get("agent_type")
@@ -561,6 +581,12 @@ def main():
             pass
     ti = payload.get("tool_input") or {}
     root = registry.toplevel(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    if tool in ("Read", "Grep", "Glob", "Bash") and reads_progress(tool, ti) and is_reviewer(payload, registry.load(root)):
+        return deny(root, "revisor lendo progress/", panel("diário da viagem", [
+            ("motivo", "o revisor julga o código e os testes; `progress/` traz vereditos anteriores e notas de quem executou"),
+        ], ["  → leia o código entregue, rode os testes e compare com a spec e os tickets"]))
+    if tool in ("Read", "Grep", "Glob"):
+        return 0
     # O arquivo de portões é protegido sempre, mesmo sem registro ainda: o agente não cria um
     # registro fraco por conta própria. Só o plugin tr (os scripts do dono) escreve ali.
     if tool in EDIT_TOOLS:
