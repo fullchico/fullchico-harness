@@ -293,3 +293,6 @@ is fresh. The harness reminds you itself, at the report or at your next stop, so
 delivery: check the memory before planning, update it when delivering. It does not block the delivery and is
 not a gate. Report the new notes with the delivery result. Intermediate replies and questions
 do not use this mark. Git is initialized by the installer; push and PR are separate actions.
+
+**Leave the trail.** If the delivery produced an address worth finding later (a pull request, a deploy), note
+it on the trip: `tr-harness trip detail "<name>" "<link>"`. Optional; the `studio` skill has the rest.

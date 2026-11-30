@@ -346,7 +346,7 @@ def snapshot(root):
             "gates": gates, "agents": agents, "work": work, "delivered": delivered})
     # `station`: esta pasta não tem demanda própria; é de onde o maestro olha todos os trens do projeto
     return {"project": os.path.basename(root), "at": int(time.time() * 1000), "trips": trips, "station": not certs.demand(root),
-            "delivered": tasks.delivered_trips(root), "fired": [line.strip() for line in fired(root, 6)],
+            "delivered": tasks.delivered_trips(root, forgotten=False), "fired": [line.strip() for line in fired(root, 6)],
             "memoryPending": __import__("memory_cycle").pending(root)}
 
 

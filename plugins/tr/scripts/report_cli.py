@@ -33,8 +33,10 @@ def keep_record(root):
     import watch_cli
     mine = [t for t in watch_cli.snapshot(root)["trips"] if t["demand"] == certs.demand(root)]
     if mine:
+        before = tasks.delivery(root, mine[0]["trip"]) or {}  # relatada de novo: os detalhes já anotados ficam
         tasks.record_delivery(root, {**mine[0], "agents": [], "here": False, "delivered": True,
-                                     "deliveredAt": int(time.time() * 1000)})
+                                     "deliveredAt": int(time.time() * 1000), "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip(),
+                                     "details": before.get("details") or []})
 
 
 def main(argv):
@@ -67,9 +69,12 @@ def main(argv):
             import tasks
             tasks.close_trip(root)  # chegou: a próxima partida desta demanda é outra viagem, com outra assinatura
             import certs
-            keep_record(root)
             import memory_cycle
             memory_cycle.mark_due(root, certs.demand(root))  # a entrega fica devendo a atualização da memória
+        except Exception:
+            pass
+        try:  # à parte: o retrato é só para consulta, e uma falha nele não pode custar o aviso da memória
+            keep_record(root)
         except Exception:
             pass
     dismantle_later(root)

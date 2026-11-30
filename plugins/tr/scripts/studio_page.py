@@ -88,6 +88,31 @@ def progress(trip):
     return round(50 * (done / work if work else 1) + 50 * (passed / gates if gates else (1 if trip["stage"] == "arrival" else 0)))
 
 
+def _details(trip):
+    """O commit da entrega e os detalhes que o maestro anotou. Um valor que é endereço vira link com o nome."""
+    rows = [("commit", f'<span class="mono">{_e(trip["commit"][:12])}</span>')] if trip.get("commit") else []
+    for detail in trip.get("details") or []:
+        name, value = _e(detail.get("name", "")), detail.get("value", "")
+        if value.startswith(("https://", "http://")):
+            rows.append((f'<a href="{_e(value)}" target="_blank" rel="noopener noreferrer" style="color:var(--info)">{name} ↗</a>',
+                         f'<span class="note mono">{_e(value)}</span>'))
+        else:
+            rows.append((name, _e(value)))
+    if not rows:
+        return ""
+    return ('<h3>DETAILS</h3><table>' + "".join(f'<tr><td class="note" style="width:180px">{name}</td><td>{shown}</td></tr>'
+                                                  for name, shown in rows) + "</table>")
+
+
+def _forget(trip_id, base):
+    """Apagar uma entrega do histórico: só no estúdio servido, e o navegador confirma antes de enviar."""
+    if not base:
+        return ""
+    ask = f"Delete {trip_id} from the history? This cannot be undone."
+    return (f'<form method="post" action="{base}/forget" style="margin:0;display:inline" onsubmit="return confirm(\'{_e(ask)}\')">'
+            f'<input type="hidden" name="trip" value="{_e(trip_id)}"><button class="theme" style="margin:0">Delete</button></form>')
+
+
 def _since(trip, now):
     if not trip.get("departedAt"):
         return ""
@@ -104,12 +129,14 @@ def _tone(trip):
     return "bad" if any(g["state"] == "rejected" for g in trip["gates"]) else "ok"
 
 
-def _delivered(trip):
+def _delivered(trip, base=None):
     """Entregue e ainda com terminal aberto: o trabalho acabou, o que sobra é só desmontar."""
     if not trip.get("delivered"):
         return ""
     if trip.get("deliveredAt"):
         note = "record kept on this machine · delivered at " + time.strftime("%Y-%m-%d %H:%M", time.localtime(trip["deliveredAt"] / 1000))
+        return (f'<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="pill ok">✓ delivered</span> '
+                f'<span class="note">{note}</span>{_forget(trip["trip"], base)}</div>')
     else:
         note = "the work is done; the terminals still open can be closed"
     return f'<div style="margin-top:10px"><span class="pill ok">✓ delivered</span> <span class="note">{note}</span></div>'
@@ -152,7 +179,7 @@ def _summary(trip, now, base):
         f'<a href="{link}" style="color:inherit;text-decoration:none">{_e(trip["demand"])}</a></h2>'
         f'<div class="meta mono">{_e(trip["trip"] or "no signature yet")} · branch {_e(trip["branch"])}</div></div>'
         f'<a class="theme" style="margin:0;text-decoration:none" href="{link}">Open details →</a></div>'
-        + _delivered(trip)
+        + _delivered(trip, base)
         + '<div class="meta" style="margin-top:16px;font-size:13.5px;display:flex;gap:22px;flex-wrap:wrap">' + "".join(
             f'<span title="{label}">{_icon(mark, tone)}<b class="mono">{value}</b></span>' for mark, tone, label, value in (
                 ("☑", "info", "tickets", f'{trip["tickets"]["done"]}/{trip["tickets"]["total"]}'),
@@ -217,13 +244,14 @@ def _trip(trip, now=0, base=None):
         f'<section class="card" id="{_e(trip["demand"])}"><h2><span class="dot {_tone(trip)}" style="display:inline-block;margin-right:10px"></span>'
         f'{_e(trip["demand"])}</h2><div class="meta mono">{_e(trip["trip"] or "no signature yet")} · branch {_e(trip["branch"])}'
         f'{" · this folder" if trip["here"] else " · folder " + _e(trip["folder"])}</div><div class="meta">{departed}</div>'
-        + _delivered(trip)
+        + _delivered(trip, base)
         + '<div class="stats">' + "".join(
             f'<div class="stat"><span>{label}</span><b class="mono">{_e(value)}</b>{bar}<small>{_e(sub)}</small></div>'
             for label, value, sub, bar in stats) + "</div>"
         + '<div class="block">' + _steps(trip) + "</div>"
         + f'<div class="block"><div class="overall"><span class="note">progress</span><div class="bar {_tone(trip)}"><i style="width:{share}%"></i></div>'
           f'<b class="mono">{share}%</b><span class="note">{_e(_since(trip, now))}</span></div></div>'
+        + _details(trip)
         + ('<h3>PATH</h3><table><tr><th>item</th><th>type</th><th>state</th><th>executor</th><th>terminal</th></tr>' + work + "</table>" if work else "")
         + ('<h3>END GATES</h3><table><tr><th>gate</th><th>state</th><th>rejections</th><th>signed by</th><th>terminal</th><th>last reason</th></tr>'
            + rows + "</table>" if trip["gates"] else "")
@@ -262,7 +290,8 @@ def page(snapshot, base=None, only=None, past=None):
                                    if base and d.get("record") else _e(d["demand"]))
         + f'</td><td class="mono note">{_e(d["trip"])}</td>'
         f'<td class="note">{time.strftime("%Y-%m-%d %H:%M", time.localtime(d["at"] / 1000))}</td>'
-        '<td><span class="pill ok">delivered</span></td></tr>' for d in (snapshot.get("delivered") or [])[:50])
+        '<td><span class="pill ok">delivered</span></td><td style="text-align:right">' + _forget(d["trip"], base) + '</td></tr>'
+        for d in (snapshot.get("delivered") or [])[:50])
     return ("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta http-equiv='refresh' content='5'>"
             f"<meta name='viewport' content='width=device-width,initial-scale=1'><title>FullChico Harness · studio · {_e(snapshot.get('project', ''))}</title>"
             f"<style>{CSS}</style><script>{THEME}</script></head><body><aside><div class='brand'>🚆 FullChico Harness</div><div class='sub'>studio · {_e(snapshot.get('project', ''))}</div>"
@@ -271,7 +300,7 @@ def page(snapshot, base=None, only=None, past=None):
             f"<div class='foot'>Each agent is a terminal: open it to watch or to step in.<br>updated at {stamp}<br>"
             "<button class='theme' onclick='flip()'>light / dark</button></div></aside>"
             f"<main>{'' if only or past else memory}{body}"
-            + (f"<section class='card'><h3>DELIVERED</h3><table><tr><th>demand</th><th>trip</th><th>delivered at</th><th></th></tr>"
+            + (f"<section class='card'><h3>DELIVERED</h3><table><tr><th>demand</th><th>trip</th><th>delivered at</th><th></th><th></th></tr>"
                f"{delivered}</table></section>" if delivered and not (only or past) else "")
             + (f"<section class='card'><h3>RAILS THAT BLOCKED SOMETHING</h3>{fired}</section>" if fired and not (only or past) else "")
             + "</main></body></html>")

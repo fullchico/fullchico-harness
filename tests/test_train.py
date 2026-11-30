@@ -603,6 +603,39 @@ class HistoryTest(unittest.TestCase):
                 mock.patch("certs.demand", return_value="pagamentos"):
             self.assertEqual(tasks.trip(self.root, create=True), "pagamentos-bbbbbb")
 
+    def test_the_owner_deletes_a_delivery_and_it_leaves_the_list_shown(self):
+        import studio_page
+        import tasks
+        tasks.record_delivery(self.root, self.RECORD)
+        tasks.record_delivery(self.root, {**self.RECORD, "trip": "pagamentos-cc22dd", "deliveredAt": 9_000_000})
+        self.assertFalse(tasks.forget_delivery(self.root, "../pagamentos-aa11bb"), "um nome que sai da pasta não apaga nada")
+        self.assertTrue(tasks.forget_delivery(self.root, "pagamentos-aa11bb"))
+        self.assertEqual([d["trip"] for d in tasks.delivered_trips(self.root, forgotten=False)], ["pagamentos-cc22dd"])
+        self.assertIsNone(tasks.delivery(self.root, "pagamentos-aa11bb"))
+        self.assertFalse(tasks.forget_delivery(self.root, "pagamentos-aa11bb"), "já apagada")
+        html = studio_page.page({"project": "app", "at": 0, "trips": [], "delivered": tasks.delivered_trips(self.root, forgotten=False)}, base="/t")
+        self.assertIn('action="/t/forget"', html)
+        self.assertIn("return confirm(", html, "o navegador confirma antes de apagar")
+        self.assertNotIn("forget", studio_page.page({"project": "app", "at": 0, "trips": [], "delivered": tasks.delivered_trips(self.root)}),
+                         "como arquivo solto, sem servidor, não há o que apagar")
+
+    def test_a_detail_with_an_address_becomes_a_named_link_and_can_be_replaced_or_removed(self):
+        import studio_page
+        import tasks
+        tasks.record_delivery(self.root, {**self.RECORD, "commit": "0123456789abcdef0123"})
+        self.assertIsNone(tasks.set_detail(self.root, "never-happened", "PR", "https://example.test/pull/1"))
+        tasks.set_detail(self.root, "pagamentos-aa11bb", "PR", "https://example.test/pull/1")
+        tasks.set_detail(self.root, "pagamentos-aa11bb", "PR", "https://example.test/pull/2")
+        got = tasks.set_detail(self.root, "pagamentos-aa11bb", "note", "<b>javascript:alert(1)</b>")
+        self.assertEqual(got["details"], [{"name": "PR", "value": "https://example.test/pull/2"},
+                                          {"name": "note", "value": "<b>javascript:alert(1)</b>"}])
+        html = studio_page.page({"project": "app", "at": 0, "trips": [], "delivered": []}, base="/t", past=got)
+        self.assertIn('href="https://example.test/pull/2"', html)
+        self.assertIn("0123456789ab", html)
+        self.assertNotIn("<b>javascript", html, "texto é texto: não vira marcação nem link")
+        self.assertNotIn('href="javascript', html)
+        self.assertEqual(tasks.set_detail(self.root, "pagamentos-aa11bb", "PR", "")["details"], [{"name": "note", "value": "<b>javascript:alert(1)</b>"}])
+
     def test_a_name_that_leaves_the_history_folder_reads_nothing(self):
         import tasks
         tasks.record_delivery(self.root, self.RECORD)
