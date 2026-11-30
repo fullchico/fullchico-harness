@@ -102,7 +102,10 @@ def command(cli, model, prompt_file, env=None, root=None):
             # Sem a prisão do sistema, como o Claude: o trilho são os hooks do tr (comando, edição e subagente), e
             # quem abre confere que eles rodaram. Com a prisão, cada coisa legítima virava um bloqueio (commit, rede,
             # banco local, tmux, a pasta de estado do plugin).
-            + f" --sandbox danger-full-access --ask-for-approval never{clean} {prompt}")
+            + f" --sandbox danger-full-access --ask-for-approval never{clean}"
+            # o revisor é a garantia: não herda um esforço baixo da configuração do usuário
+            + (" -c model_reasoning_effort=\\\"high\\\"" if env.get("TR_ROLE") == "reviewer" else "")
+            + f" {prompt}")
 
 
 def transcript(cli, cwd, since):
@@ -127,7 +130,7 @@ def transcript(cli, cwd, since):
     return max(found, key=os.path.getmtime) if found else None
 
 
-def open_agent(root, session, cli, model, prompt_file, env=None, record=None):
+def open_agent(root, session, cli, model, prompt_file, env=None, record=None, first=None):
     """Abre o agente num terminal próprio, na pasta `root`. Devolve o nome da sessão. Com `record`, tudo que
     passa pela tela é gravado nesse arquivo desde a abertura (sem limite de linhas, e sobrevive a uma queda)."""
     if alive(session):
@@ -135,7 +138,7 @@ def open_agent(root, session, cli, model, prompt_file, env=None, record=None):
     # O `cd` vai na própria linha: num servidor tmux cuja pasta de origem foi apagada, o `-c` é ignorado e o
     # terminal nasceria numa pasta que não existe (o agente abre e morre, sem relato).
     run = _run("new-session", "-d", "-s", session, "-x", "200", "-y", "50", "-c", root,
-               f"cd {shlex.quote(root)} && " + command(cli, model, prompt_file, env, root))
+               f"cd {shlex.quote(root)} && " + (f"{first} && " if first else "") + command(cli, model, prompt_file, env, root))
     if run.returncode:
         raise Unavailable((run.stderr or run.stdout).strip()[-300:] or "o tmux não abriu o terminal")
     if record:

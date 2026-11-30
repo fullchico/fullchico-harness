@@ -345,7 +345,7 @@ def main(argv):
 
 def set_prepare_seat(project, command):
     """O comando que deixa a vaga de um executor pronta para testar (instalar dependências, gerar código). É do
-    dono; o plugin o roda fora do sandbox do executor, ao criar a vaga."""
+    dono; o plugin o roda no terminal do executor, antes de o agente abrir (as vagas de uma onda se preparam juntas)."""
     path = os.path.join(project, ".claude", "harness.json")
     data = read_json(path)
     if not isinstance(data.get("gates"), dict):

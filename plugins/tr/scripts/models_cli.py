@@ -264,6 +264,8 @@ def _invoke(root, role, choice, prompt, folder, number, agent=None):
                    os.path.join(folder, f"{number}-last.txt"), "-"]
         # Como o Claude: o revisor só lê (`plan` lá, `read-only` aqui); quem executa trabalha sem prisão, com o trilho dos hooks.
         command += ["--sandbox", "read-only"] if role == "review" else ["--dangerously-bypass-approvals-and-sandbox"]
+        if role == "review":  # o revisor é a garantia: não herda um esforço baixo da configuração do usuário
+            command += ["-c", 'model_reasoning_effort="high"']
     try:
         # O hook reconhece o executor externo por aqui: ele escreve código mesmo sendo a sessão principal do CLI.
         environment = dict(os.environ, FULLCHICO_ROLE=role, FULLCHICO_RUN_DIR=folder)
@@ -382,7 +384,7 @@ def validate_gate(root, name, ticket=None, request=""):
               f"Expected snapshot: {snapshot} (a tr content hash of the working files, not a Git commit: do not look "
               f"it up in Git; copy it verbatim into COMMIT)\n{context}"
               # o relato de quem pede não chega ao revisor: o julgado não instrui o juiz (fica no manifesto)
-              "Validate the delta between the planned (the accepted spec, its tickets and the artifacts approved "
+              "Do not read the demand's `progress/` folder (handoffs, adjustments, the balance): it holds earlier verdicts and the executors' own notes, and reading it anchors you on an old finding instead of the code. Your verdict comes from the delivered code and tests, against the spec and its tickets. Validate the delta between the planned (the accepted spec, its tickets and the artifacts approved "
               "at the start) and the delivered, observed in the delivered state: the running product, the code "
               "and the tests that exercise it. An artifact of the plan is the reference, never the evidence. "
               "Evidence captured for this exact state is listed by `tr-harness evidence`; anything produced for "
@@ -457,7 +459,7 @@ def _request(root, role, prompt, ticket=None):
         raise ValueError("informe --prompt ou --ticket")
     instructions = {
         "planning": "You are the planner. Define requirements, dependencies, criteria and applicable gates.",
-        "execution": "You are the independent executor of this ticket. Read the spec cited in the handoff and respect Start, Gates, Files and Blocked by. Use TDD when applicable, run the ticket's checks and record evidence. Do not sign your own review; hand a summary to the orchestrator.",
+        "execution": "You are the independent executor of this ticket. Read the spec cited in the handoff and respect Start, Gates, Files and Blocked by. Use TDD when applicable, run the ticket's checks and record evidence. Run the tests that cover what you changed (the test files of those modules, or the runner's filter by path), not the whole suite: the whole suite runs once at the arrival gates. Run it yourself only if you changed something every part depends on (a schema, a shared module, the build or test config). Do not sign your own review; hand a summary to the orchestrator.",
         "review": "You are the independent reviewer. Do not edit files. Examine code and evidence, list concrete defects and conclude with VERDICT: APPROVED or REJECTED.",
     }
     return instructions[role] + "\n\n" + prompt
@@ -642,18 +644,6 @@ def terminal_execute(root, prompt, ticket=None):
     made = subprocess.run(["git", "worktree", "add", "-q", "-b", branch, work, "HEAD"], cwd=root, capture_output=True, text=True)
     if made.returncode:
         raise ValueError(f"o Git não criou o worktree do executor: {(made.stderr or made.stdout).strip()[-200:]}")
-    prepare = registry.load(root).get("prepare_seat")
-    if prepare:
-        # roda aqui, fora do sandbox do executor: sem dependências instaladas ele entrega sem conseguir testar
-        try:
-            ready = subprocess.run(prepare, shell=True, cwd=work, capture_output=True, text=True, timeout=900)
-            failed = ready.returncode and (ready.stderr or ready.stdout).strip()[-300:] or ready.returncode
-        except subprocess.TimeoutExpired:
-            failed = "passou de 15 minutos"
-        if failed:
-            subprocess.run(["git", "worktree", "remove", "--force", work], cwd=root, capture_output=True)
-            subprocess.run(["git", "branch", "-D", branch], cwd=root, capture_output=True)
-            raise ValueError(f"o preparo da vaga (`{prepare}`) falhou: {failed}. É bloqueio do dono: reporte ao maestro.")
     report = os.path.join(work, ".harness-run", f"executor-{short}.md")
     os.makedirs(os.path.dirname(report), exist_ok=True)
     with open(os.path.join(os.path.dirname(report), ".gitignore"), "w", encoding="utf-8") as stream:
@@ -672,6 +662,15 @@ def terminal_execute(root, prompt, ticket=None):
                      f"`{asking}` with a first line `RUN: <the exact command>` and a second line saying why you need it, "
                      "then end your turn and wait. The orchestrator evaluates it, runs it for you in this worktree and "
                      "answers here; then continue. If it refuses, finish what you can and report BLOCKED.\n")
+    # O preparo da vaga (dependências) roda no próprio terminal, antes do agente: o disparo volta na hora e as vagas
+    # da mesma onda se preparam juntas. Se falhar, o agente não abre e o relato BLOCKED diz o motivo.
+    prepare, first = registry.load(root).get("prepare_seat"), None
+    if prepare:
+        import shlex
+        log = os.path.join(folder, "prepare.log")
+        first = (f"if ! ( {prepare} ) > {shlex.quote(log)} 2>&1; then {{ echo BLOCKED; "
+                 f"echo {shlex.quote(f'the seat preparation (`{prepare}`) failed: it is the owner’s block, report it to the maestro. Last lines:')}; "
+                 f"tail -8 {shlex.quote(log)}; }} > {shlex.quote(report)}; exit 1; fi")
     subject = os.path.basename(ticket)[:-3] if ticket and ticket.endswith(".md") else (ticket or short)
     session = terminal.name("exec", subject, choice["model"])
     import time
@@ -679,7 +678,7 @@ def terminal_execute(root, prompt, ticket=None):
     terminal.open_agent(work, session, choice["cli"], _runtime_model(choice), request,
                         {"FULLCHICO_ROLE": "execution", "FULLCHICO_RUN_DIR": folder, "TR_REPORT": report, "TR_REQUEST": asking,
                          "TR_TRIP": __import__("tasks").trip(root) or ""},
-                        record=os.path.join(folder, "terminal.raw.log"))
+                        record=os.path.join(folder, "terminal.raw.log"), first=first)
     with open(os.path.join(folder, "dispatch.json"), "w", encoding="utf-8") as stream:
         json.dump({"session": session, "report": report, "ticket": ticket, "branch": branch, "worktree": work,
                    "cli": choice["cli"], "started": started, "request": asking,
@@ -712,7 +711,8 @@ def _terminal_state(root, run_id, folder):
         work = f"worktree: {dispatch['worktree']}\n" if dispatch.get("worktree") else ""
         record = terminal.transcript(dispatch.get("cli", "claude"), dispatch.get("worktree") or root, dispatch.get("started", 0))
         trail = f"log: {log}\n" + (f"transcript: {record}\n" if record else "")
-        if dispatch.get("cli") == "codex" and not os.path.isfile(os.path.join(folder, "hooks-alive")):
+        if dispatch.get("cli") == "codex" and text.lstrip().upper().startswith("DONE") and \
+                not os.path.isfile(os.path.join(folder, "hooks-alive")):
             # sem prisão, o trilho de um agente Codex são os hooks: se não rodaram, o trabalho não conta
             return "blocked", head + work + trail + HOOKS_OFF + "\n" + text
         return ("done" if text.lstrip().upper().startswith("DONE") else "blocked"), head + work + trail + text
