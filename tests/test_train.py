@@ -652,6 +652,22 @@ class HistoryTest(unittest.TestCase):
         self.assertIn('href="/t/history/pagamentos-aa11bb"', overview)
 
 
+class DeadFolderTest(unittest.TestCase):
+    def test_the_agent_line_enters_the_project_folder_by_itself(self):
+        """Num servidor tmux cuja pasta de origem foi apagada, o `-c` é ignorado (medido no tmux 3.8): o terminal
+        nasce numa pasta que não existe e o agente morre sem relato. O `cd` na própria linha não depende disso."""
+        import terminal
+        from unittest import mock
+        sent = []
+        def fake(*args, **kwargs):
+            sent.append(args)
+            return mock.Mock(returncode=1 if args[0] == "has-session" else 0, stdout="", stderr="")
+        with mock.patch.object(terminal, "_run", side_effect=fake), mock.patch.object(terminal, "remember"):
+            terminal.open_agent("/uma pasta/projeto", "orq-x-sonnet", "claude", "sonnet", "/tmp/pedido.md")
+        line = [a for a in sent if a[0] == "new-session"][0][-1]
+        self.assertTrue(line.startswith("cd '/uma pasta/projeto' && "), line[:60])
+
+
 class NoTmuxTest(unittest.TestCase):
     def test_without_tmux_no_terminal_is_located_and_the_panel_still_reads(self):
         from unittest import mock
