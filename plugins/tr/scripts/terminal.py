@@ -132,8 +132,10 @@ def open_agent(root, session, cli, model, prompt_file, env=None, record=None):
     passa pela tela é gravado nesse arquivo desde a abertura (sem limite de linhas, e sobrevive a uma queda)."""
     if alive(session):
         raise Unavailable(f"já existe um terminal `{session}`: leia com `tmux attach -t {session}` ou encerre antes")
+    # O `cd` vai na própria linha: num servidor tmux cuja pasta de origem foi apagada, o `-c` é ignorado e o
+    # terminal nasceria numa pasta que não existe (o agente abre e morre, sem relato).
     run = _run("new-session", "-d", "-s", session, "-x", "200", "-y", "50", "-c", root,
-               command(cli, model, prompt_file, env, root))
+               f"cd {shlex.quote(root)} && " + command(cli, model, prompt_file, env, root))
     if run.returncode:
         raise Unavailable((run.stderr or run.stdout).strip()[-300:] or "o tmux não abriu o terminal")
     if record:
