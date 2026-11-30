@@ -202,6 +202,8 @@ O instalador também traz o que o fluxo usa:
   hook barra o agente de escrevê-lo, tudo aparece no diff, e qualquer um recalcula os hashes.
 - O certificado prova que a etapa aconteceu contra o critério aceito, não que o revisor foi bom.
 - Sem o sandbox nativo (`install --sandbox`), os portões são controle de fluxo, não isolamento do sistema.
+- Um orquestrador Codex roda com rede liberada e com `.git`, a pasta de estado do plugin e a do tmux graváveis:
+  sem isso o sandbox do Codex o impede de coordenar. O executor Codex não recebe nada disso.
 - No Codex o isolamento do agente é parcial: os plugins e skills do usuário ainda carregam, e no modo
   protegido ele não grava em `.git`; o orquestrador faz o commit por ele.
 - Uma tela que só uma pessoa responde (confiar numa pasta nova, revisar um hook que mudou) para o agente até

@@ -668,6 +668,40 @@ class DeadFolderTest(unittest.TestCase):
         self.assertTrue(line.startswith("cd '/uma pasta/projeto' && "), line[:60])
 
 
+class CodexGitTest(unittest.TestCase):
+    def test_a_codex_agent_can_write_the_git_folder_of_the_main_checkout_and_of_a_worktree(self):
+        """O Codex mantém `.git` só leitura dentro da área de trabalho: sem declará-lo gravável, o orquestrador
+        Codex não registra a partida nem faz commit (visto num projeto real, bloqueio em segundos)."""
+        import subprocess
+        import tempfile
+        import terminal
+        main = os.path.realpath(tempfile.mkdtemp())
+        subprocess.run(["git", "init", "-q", main], check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"], cwd=main, check=True)
+        line = terminal.command("codex", "sol", "/tmp/pedido.md", root=main)
+        self.assertIn("sandbox_workspace_write.writable_roots=[\"" + os.path.join(main, ".git") + "\"]", line)
+        self.assertNotIn("--add-dir", line)
+        seat = os.path.join(os.path.realpath(tempfile.mkdtemp()), "vaga")
+        subprocess.run(["git", "worktree", "add", "-q", seat, "-b", "vaga"], cwd=main, check=True)
+        other = terminal.command("codex", "sol", "/tmp/pedido.md", root=seat)
+        self.assertIn("--add-dir " + os.path.join(main, ".git"), other)
+        self.assertNotIn("writable_roots", other)
+
+    def test_a_codex_orchestrator_can_coordinate_and_an_executor_stays_in_the_box(self):
+        import subprocess
+        import tempfile
+        import ledger
+        import terminal
+        main = os.path.realpath(tempfile.mkdtemp())
+        subprocess.run(["git", "init", "-q", main], check=True)
+        line = terminal.command("codex", "sol", "/tmp/pedido.md", {"TR_ROLE": "orchestrator"}, main)
+        for needed in (os.path.join(main, ".git"), ledger.state_dir(main), f"tmux-{os.getuid()}", "network_access=true"):
+            self.assertIn(needed, line)
+        fish = terminal.command("codex", "luna", "/tmp/pedido.md", {"TR_ROLE": "executor"}, main)
+        self.assertNotIn("network_access", fish)
+        self.assertNotIn(ledger.state_dir(main), fish)
+
+
 class NoTmuxTest(unittest.TestCase):
     def test_without_tmux_no_terminal_is_located_and_the_panel_still_reads(self):
         from unittest import mock
