@@ -71,6 +71,12 @@ def project(root):
     hooked = "rtk hook claude" in json.dumps(settings.get("hooks") or {})
     rows.append(("✓" if hooked else "✗", "hook do rtk no projeto" + ("" if hooked else ": falta. Rode npx @fullchico/harness install")))
     bad += not hooked
+    if os.path.isdir(os.path.join(root, ".codex", "harness", "tr")):
+        # Sem a prisão do sistema, o trilho de um agente Codex são os hooks do tr, e o Codex só roda hook confiado.
+        trusted = codex_hooks_trusted()
+        rows.append(("✓" if trusted else "✗", "hooks do tr confiados no Codex" + ("" if trusted else
+                     ": falta. Uma vez por máquina, abra `codex` nesta pasta, abra a revisão de hooks (o aviso de hooks não revisados na tela) e confie nos hooks do plugin `tr`. Sem isso, o trabalho de um agente Codex não conta")))
+        bad += not trusted
     reg = read(".claude/harness.json")
     gates = (reg or {}).get("gates") or {}
     if not gates:
@@ -85,6 +91,17 @@ def project(root):
                      else "preparo da vaga não registrado (os executores começam sem dependências instaladas): "
                           "tr-harness gates --prepare-seat \"<comando>\""))
     return rows, bad
+
+
+def codex_hooks_trusted():
+    """O Codex guarda a confiança de cada hook em `~/.codex/config.toml` (`hooks.state."tr@<marketplace>:..."`)."""
+    import re
+    try:
+        with open(os.path.join(os.path.expanduser("~"), ".codex", "config.toml"), encoding="utf-8") as stream:
+            text = stream.read()
+    except OSError:
+        return False
+    return bool(re.search(r'(?m)^\[hooks\.state\."tr@[^"]*:codex-hooks/hooks\.json:pre_tool_use:[^"]*"\]\s*\n(?:(?!\[).*\n)*?trusted_hash', text))
 
 
 def main(argv):

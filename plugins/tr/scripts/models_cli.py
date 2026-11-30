@@ -262,8 +262,8 @@ def _invoke(root, role, choice, prompt, folder, number, agent=None):
     else:
         command = [executable, "exec", "--model", model, "--json", "-o",
                    os.path.join(folder, f"{number}-last.txt"), "-"]
-        # O codex recusa `--approve-for-me` junto de `--sandbox`: a aprovação automática já implica workspace-write.
-        command += ["--sandbox", "read-only"] if role == "review" else ["--approve-for-me"]
+        # Como o Claude: o revisor só lê (`plan` lá, `read-only` aqui); quem executa trabalha sem prisão, com o trilho dos hooks.
+        command += ["--sandbox", "read-only"] if role == "review" else ["--dangerously-bypass-approvals-and-sandbox"]
     try:
         # O hook reconhece o executor externo por aqui: ele escreve código mesmo sendo a sessão principal do CLI.
         environment = dict(os.environ, FULLCHICO_ROLE=role, FULLCHICO_RUN_DIR=folder)
@@ -271,11 +271,6 @@ def _invoke(root, role, choice, prompt, folder, number, agent=None):
             # A nova CLI é uma sessão independente, não uma tentativa de aninhar a sessão atual.
             environment.pop("CLAUDECODE", None)
             environment.pop("CLAUDE_CODE_ENTRYPOINT", None)
-        if cli == "codex" and role != "review":
-            prompt = ("If Docker, localhost or another resource is blocked by the sandbox, "
-                      "request escalation for that specific command from the automatic reviewer. "
-                      "Try an allowed path before declaring a blocker; do not change the "
-                      "project's security settings.\n\n" + prompt)
         result = subprocess.run(command, cwd=root, input=prompt, capture_output=True,
                                 text=True, timeout=3600, env=environment)
         status, stdout, stderr = result.returncode, result.stdout, result.stderr
@@ -287,8 +282,8 @@ def _invoke(root, role, choice, prompt, folder, number, agent=None):
         # Hook de projeto não revisado não roda no `codex exec`, e nada avisa: o executor teria trabalhado sem trilho.
         status = 125
         stderr += ("\nos hooks do tr não rodaram nesta execução Codex: o trabalho pode ter sido feito, mas sem trilho, e "
-                   "por isso não conta. É um passo do dono, uma vez por checkout: abra `codex` nesta pasta, escolha "
-                   "confiar nos hooks do projeto e rode de novo. Não repita a execução antes disso.\n")
+                   "por isso não conta. É um passo do dono, uma vez por máquina: abra `codex` nesta pasta, abra a revisão de hooks (o aviso de hooks não revisados na tela) e confie nos hooks do plugin `tr`. Não repita a "
+                   "execução antes disso.\n")
     with open(output, "w", encoding="utf-8") as stream:
         stream.write(stdout)
     with open(error, "w", encoding="utf-8") as stream:
@@ -595,7 +590,7 @@ def integrate(root, run_ids):
             return 1
         work, branch = data.get("worktree") or "", data.get("branch") or ""
         if os.path.isdir(work) and git("status", "--porcelain", "--", ".", ":!.harness-run", cwd=work).stdout.strip():
-            # o executor Codex não commita (o sandbox dele não grava em .git): o commit é feito aqui
+            # o executor deixou trabalho sem commit: entra aqui, para nada se perder no merge
             git("add", "-A", "--", ".", ":!.harness-run", cwd=work)
             done = git("commit", "-m", f"chore(tr): work of executor {run_id[-8:]}", cwd=work)
             if done.returncode:
@@ -666,10 +661,7 @@ def terminal_execute(root, prompt, ticket=None):
     request = os.path.join(folder, "pedido.txt")
     with open(request, "w", encoding="utf-8") as stream:
         stream.write(text + f"\n\nYou work in your own worktree, `{work}`, on branch `{branch}`, born from the demand "
-                     "branch. " + ("Do not commit: your sandbox cannot write to `.git`, and it may refuse to listen "
-                                   "on a port. Leave the files in place; if a check needs a port, say the exact command "
-                                   "in the report and the orchestrator runs it. " if choice["cli"] == "codex" else
-                                   "Commit your work there; ") + "do not merge and do not switch branches. You report to the "
+                     "branch. Commit your work there; do not merge and do not switch branches. You report to the "
                      f"orchestrator: as the LAST thing you do, write `{report}` with a first line DONE or BLOCKED and "
                      "up to 8 lines of what you did, the checks you ran and what is left. Do not ask questions in "
                      "this terminal: nobody answers them here.\n")
@@ -700,6 +692,10 @@ def terminal_execute(root, prompt, ticket=None):
 HUMAN_GRACE = 90  # segundos que uma tela de confiança pode ficar aberta antes de virar bloqueio do dono
 
 
+HOOKS_OFF = ("os hooks do tr não rodaram neste agente Codex: ele trabalhou sem trilho, e por isso o trabalho não conta. "
+             "É um passo do dono, uma vez por máquina: abra `codex` nesta pasta, abra a revisão de hooks (o aviso de hooks não revisados na tela) e confie nos hooks do plugin `tr`, e rode de novo (`./tr doctor` confere).")
+
+
 def _terminal_state(root, run_id, folder):
     """(estado, texto): `done`/`blocked` com o relato, `human`/`dead` com o motivo, ou `running`."""
     import time
@@ -716,6 +712,9 @@ def _terminal_state(root, run_id, folder):
         work = f"worktree: {dispatch['worktree']}\n" if dispatch.get("worktree") else ""
         record = terminal.transcript(dispatch.get("cli", "claude"), dispatch.get("worktree") or root, dispatch.get("started", 0))
         trail = f"log: {log}\n" + (f"transcript: {record}\n" if record else "")
+        if dispatch.get("cli") == "codex" and not os.path.isfile(os.path.join(folder, "hooks-alive")):
+            # sem prisão, o trilho de um agente Codex são os hooks: se não rodaram, o trabalho não conta
+            return "blocked", head + work + trail + HOOKS_OFF + "\n" + text
         return ("done" if text.lstrip().upper().startswith("DONE") else "blocked"), head + work + trail + text
     if not terminal.alive(dispatch["session"]):
         return "dead", head + "encerrou sem gravar o relato"

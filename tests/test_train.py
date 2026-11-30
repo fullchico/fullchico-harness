@@ -181,6 +181,12 @@ class MaestroTest(Base):
         # com o relato gravado, a espera volta com ele
         report = next((self.repo / ".git/harness-runs" / run["id"]).glob("dispatch.json"))
         (self.repo / json.loads(report.read_text())["report"]).write_text("DONE\nfeito\n")
+        # um executor Codex cujos hooks do tr não rodaram trabalhou sem trilho: o relato não conta
+        blind = subprocess.run([*cli, "wait", run["id"]], cwd=self.root, capture_output=True, text=True, env=env)
+        self.assertNotEqual(blind.returncode, 0)
+        self.assertIn("hooks do tr não rodaram", blind.stdout + blind.stderr)
+        (report.parent / "hooks-alive").touch()  # o hook do tr deixa este sinal a cada chamada de ferramenta
+        (self.repo / json.loads(report.read_text())["report"]).write_text("DONE\nfeito\n")
         done = subprocess.run([*cli, "wait", run["id"]], cwd=self.root, capture_output=True, text=True, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("feito", done.stdout)
@@ -378,16 +384,6 @@ class MaestroTest(Base):
         self.assertEqual(code, 0)
         self.assertEqual(opened[0][3], "gpt-9.9-sol")
         self.assertIsNotNone(terminal.waiting_on_human("■ The 'sol' model is not supported when using Codex with a ChatGPT account."))
-
-    def test_boarding_warns_when_a_codex_executor_cannot_write_where_a_ticket_needs(self):
-        import orchestrate_cli
-        issues = self.repo / "docs/specs/pedido/issues"
-        (issues / "02-codex.md").write_text("# 02\n\nStatus: open\nBlocked by: none\nFiles: .codex/hooks.json, .agents/skills/x/**, src/a.py\n")
-        self.assertEqual(orchestrate_cli.unwritable_for_codex(self.root, "claude:haiku"), [])
-        lines = orchestrate_cli.unwritable_for_codex(self.root, "claude:haiku,codex:terra")
-        self.assertEqual(len(lines), 1)
-        self.assertIn(".codex/hooks.json", lines[0])
-        self.assertNotIn("src/a.py", lines[0])
 
     def test_the_orchestrator_cannot_stop_without_reporting(self):
         import subprocess
@@ -668,38 +664,74 @@ class DeadFolderTest(unittest.TestCase):
         self.assertTrue(line.startswith("cd '/uma pasta/projeto' && "), line[:60])
 
 
-class CodexGitTest(unittest.TestCase):
-    def test_a_codex_agent_can_write_the_git_folder_of_the_main_checkout_and_of_a_worktree(self):
-        """O Codex mantém `.git` só leitura dentro da área de trabalho: sem declará-lo gravável, o orquestrador
-        Codex não registra a partida nem faz commit (visto num projeto real, bloqueio em segundos)."""
-        import subprocess
-        import tempfile
-        import terminal
-        main = os.path.realpath(tempfile.mkdtemp())
-        subprocess.run(["git", "init", "-q", main], check=True)
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"], cwd=main, check=True)
-        line = terminal.command("codex", "sol", "/tmp/pedido.md", root=main)
-        self.assertIn("sandbox_workspace_write.writable_roots=[\"" + os.path.join(main, ".git") + "\"]", line)
-        self.assertNotIn("--add-dir", line)
-        seat = os.path.join(os.path.realpath(tempfile.mkdtemp()), "vaga")
-        subprocess.run(["git", "worktree", "add", "-q", seat, "-b", "vaga"], cwd=main, check=True)
-        other = terminal.command("codex", "sol", "/tmp/pedido.md", root=seat)
-        self.assertIn("--add-dir " + os.path.join(main, ".git"), other)
-        self.assertNotIn("writable_roots", other)
+class CodexFreedomTest(unittest.TestCase):
+    """O Codex trabalha como o Claude: sem a prisão do sistema, com o trilho nos hooks do tr, e o trabalho de um
+    agente Codex sem esses hooks não conta."""
 
-    def test_a_codex_orchestrator_can_coordinate_and_an_executor_stays_in_the_box(self):
-        import subprocess
-        import tempfile
-        import ledger
+    def test_a_codex_agent_opens_without_the_sandbox(self):
         import terminal
-        main = os.path.realpath(tempfile.mkdtemp())
-        subprocess.run(["git", "init", "-q", main], check=True)
-        line = terminal.command("codex", "sol", "/tmp/pedido.md", {"TR_ROLE": "orchestrator"}, main)
-        for needed in (os.path.join(main, ".git"), ledger.state_dir(main), f"tmux-{os.getuid()}", "network_access=true"):
-            self.assertIn(needed, line)
-        fish = terminal.command("codex", "luna", "/tmp/pedido.md", {"TR_ROLE": "executor"}, main)
-        self.assertNotIn("network_access", fish)
-        self.assertNotIn(ledger.state_dir(main), fish)
+        for role in ("orchestrator", "executor", "reviewer"):
+            line = terminal.command("codex", "sol", "/tmp/pedido.md", {"TR_ROLE": role}, "/tmp")
+            self.assertIn("--sandbox danger-full-access --ask-for-approval never", line, role)
+            self.assertNotIn("workspace-write", line)
+
+    def test_a_codex_executor_whose_hooks_did_not_run_does_not_count(self):
+        import json
+        import tempfile
+        import models_cli
+        from unittest import mock
+        folder, work = tempfile.mkdtemp(), tempfile.mkdtemp()
+        report = os.path.join(work, "executor.md")
+        with open(report, "w") as stream:
+            stream.write("DONE\nfeito")
+        with open(os.path.join(folder, "dispatch.json"), "w") as stream:
+            json.dump({"report": report, "session": "exec-01-x-luna", "cli": "codex", "worktree": work}, stream)
+        with mock.patch("terminal.stop"), mock.patch("terminal.transcript", return_value=None):
+            state, text = models_cli._terminal_state(work, "r1", folder)
+            self.assertEqual(state, "blocked")
+            self.assertIn("hooks do tr não rodaram", text)
+            open(os.path.join(folder, "hooks-alive"), "w").close()
+            self.assertEqual(models_cli._terminal_state(work, "r1", folder)[0], "done")
+
+    def test_the_doctor_knows_whether_codex_trusts_the_tr_hooks(self):
+        import tempfile
+        import doctor_cli
+        from unittest import mock
+        home = tempfile.mkdtemp()
+        os.makedirs(os.path.join(home, ".codex"))
+        config = os.path.join(home, ".codex", "config.toml")
+        with mock.patch.dict(os.environ, {"HOME": home}):
+            self.assertFalse(doctor_cli.codex_hooks_trusted())
+            with open(config, "w") as stream:
+                stream.write('[hooks.state."~/p/.codex/hooks.json:pre_tool_use:0:0"]\ntrusted_hash = "sha256:a"\n')
+            self.assertFalse(doctor_cli.codex_hooks_trusted(), "o hook do rtk confiado não é o do tr")
+            with open(config, "a") as stream:
+                stream.write('\n[hooks.state."tr@fullchico-project:codex-hooks/hooks.json:pre_tool_use:0:0"]\nenabled = true\n'
+                             'trusted_hash = "sha256:b"\n')
+            self.assertTrue(doctor_cli.codex_hooks_trusted())
+
+    def test_a_codex_orchestrator_without_hooks_is_noticed_after_the_grace(self):
+        import json
+        import tempfile
+        import time
+        import orchestrate_cli
+        from unittest import mock
+        base = tempfile.mkdtemp()
+        state = os.path.join(base, "orchestrator.json")
+        with mock.patch.object(orchestrate_cli, "_state", return_value=state), \
+                mock.patch.object(orchestrate_cli, "_hooks_folder", return_value=base):
+            with open(state, "w") as stream:
+                json.dump({"session": "orq-x-sol", "cli": "codex", "at": time.time()}, stream)
+            self.assertFalse(orchestrate_cli._without_rails("/x"), "ainda no prazo")
+            with open(state, "w") as stream:
+                json.dump({"session": "orq-x-sol", "cli": "codex", "at": time.time() - 999}, stream)
+            self.assertTrue(orchestrate_cli._without_rails("/x"))
+            open(os.path.join(base, "hooks-alive"), "w").close()
+            self.assertFalse(orchestrate_cli._without_rails("/x"), "os hooks rodaram")
+            os.remove(os.path.join(base, "hooks-alive"))
+            with open(state, "w") as stream:
+                json.dump({"session": "orq-x-sonnet", "cli": "claude", "at": time.time() - 999}, stream)
+            self.assertFalse(orchestrate_cli._without_rails("/x"), "o Claude não passa por esta conferência")
 
 
 class NoTmuxTest(unittest.TestCase):

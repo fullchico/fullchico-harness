@@ -97,33 +97,12 @@ def command(cli, model, prompt_file, env=None, root=None):
                 + (f" --model {shlex.quote(model)}" if model else "")
                 + f" {flags}{extra} --setting-sources project,local{mcp} -- {prompt}")  # `--`: a opção
         # `--mcp-config` aceita vários arquivos; sem o separador ela engole o pedido como se fosse mais um
-    # num worktree o commit grava na pasta `.git` do repositório, fora da pasta de trabalho: ela entra como gravável
-    git_dir = _git_dir(root) if root else None
-    extra = f" --add-dir {shlex.quote(git_dir)}" if git_dir and not git_dir.startswith(os.path.realpath(root)) else ""
-    import json
-    if env.get("TR_ROLE") == "orchestrator":
-        # O orquestrador coordena: registra a partida e faz commit (`.git`), guarda o estado da demanda (vagas,
-        # assinatura, pedidos) e abre e lê os terminais dos outros agentes. No sandbox do Codex nada disso passa
-        # sem declarar: `.git` dentro da área de trabalho é só leitura, a pasta de estado fica fora dela, e a
-        # conversa com o tmux é um soquete, que conta como rede (medido com `codex sandbox` no 0.172). Sem isso
-        # ele bloqueia em segundos. O executor não recebe nada disto: continua na caixa.
-        roots = [git_dir] if git_dir else []
-        try:
-            import ledger
-            state = ledger.state_dir(root)
-            os.makedirs(state, exist_ok=True)
-            roots.append(state)
-        except Exception:
-            pass
-        roots.append(os.path.join(os.path.realpath(os.environ.get("TMUX_TMPDIR") or "/tmp"), f"tmux-{os.getuid()}"))
-        extra = (" -c " + shlex.quote("sandbox_workspace_write.writable_roots=[" + ", ".join(json.dumps(r) for r in roots) + "]")
-                 + " -c sandbox_workspace_write.network_access=true")
-    elif git_dir and not extra:
-        # Na pasta principal o `.git` fica dentro da área de trabalho, e ali o Codex o mantém só leitura.
-        extra = " -c " + shlex.quote(f"sandbox_workspace_write.writable_roots=[{json.dumps(git_dir)}]")
     clean = "".join(f" -c mcp_servers.{name}.enabled=false" for name in _codex_servers(root))
     return (f"env {sets} codex" + (f" --model {shlex.quote(model)}" if model else "")
-            + f" --sandbox workspace-write --ask-for-approval never{extra}{clean} {prompt}")
+            # Sem a prisão do sistema, como o Claude: o trilho são os hooks do tr (comando, edição e subagente), e
+            # quem abre confere que eles rodaram. Com a prisão, cada coisa legítima virava um bloqueio (commit, rede,
+            # banco local, tmux, a pasta de estado do plugin).
+            + f" --sandbox danger-full-access --ask-for-approval never{clean} {prompt}")
 
 
 def transcript(cli, cwd, since):

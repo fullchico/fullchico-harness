@@ -76,12 +76,12 @@ class ModelsCliTest(unittest.TestCase):
             fake.write_text("#!/bin/sh\n" +
                             "approved=no; sandbox=no\n" +
                             "while [ \"$#\" -gt 0 ]; do\n" +
-                            "  if [ \"$1\" = --approve-for-me ]; then approved=yes; fi\n" +
+                            "  if [ \"$1\" = --dangerously-bypass-approvals-and-sandbox ]; then approved=yes; fi\n" +
                             "  if [ \"$1\" = --sandbox ]; then sandbox=$2; fi\n" +
                             "  if [ \"$1\" = -o ]; then shift; output=$1; fi\n" +
                             "  shift\n" +
                             "done\n" +
-                            "# o codex recusa as duas flags juntas; o revisor roda só leitura\n" +
+                            "# o revisor roda só leitura, como o revisor Claude em modo plan\n" +
                             "[ \"$approved\" = no ] && [ \"$sandbox\" = read-only ] || exit 9\n" +
                             "cat >/dev/null\n" +
                             f"printf 'VERDICT: APPROVED\\nCOMMIT: {snapshot}\\nSUMMARY: sem falhas\\n' > \"$output\"\n")
@@ -186,17 +186,15 @@ class ModelsCliTest(unittest.TestCase):
         self.assertIn("harness-runs", summary["manifesto"])
         self.assertFalse((repo / "harness-runs").exists())
 
-    def test_codex_executor_keeps_auto_review_and_requests_targeted_escalation(self):
+    def test_a_codex_executor_works_without_the_sandbox_like_claude(self):
         repo = make_repo()
         self.assertEqual(self.run_cli(repo, "configure", "execution", "codex:luna").returncode, 0)
         with tempfile.TemporaryDirectory() as bin_dir:
             fake = pathlib.Path(bin_dir) / "codex"
             fake.write_text("#!/bin/sh\n" +
-                            "# o codex recusa --sandbox junto de --approve-for-me (que já implica workspace-write)\n" +
-                            "case \" $* \" in *' --sandbox '*) exit 7;; esac\n" +
-                            "case \" $* \" in *' --approve-for-me '*);; *) exit 8;; esac\n" +
+                            "# sem prisão, como o Claude: o trilho são os hooks do tr\n" +
+                            "case \" $* \" in *' --dangerously-bypass-approvals-and-sandbox '*);; *) exit 8;; esac\n" +
                             "cat > prompt.txt\n" +
-                            "grep -q 'request escalation' prompt.txt || exit 9\n" +
                             "touch \"$FULLCHICO_RUN_DIR/hooks-alive\"\n" +
                             "echo '{\"type\":\"turn.completed\"}'\n")
             fake.chmod(0o755)

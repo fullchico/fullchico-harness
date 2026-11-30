@@ -123,28 +123,8 @@ def running_executors(root):
     return lines
 
 
-def unwritable_for_codex(root, executors):
-    """Um executor Codex roda num sandbox que não grava em `.git`, `.codex` nem `.agents`: ticket que declara
-    arquivo ali não fecha com ele. Devolve as linhas de aviso (vazio se nenhum executor é Codex)."""
-    import re
-    if "codex:" not in (executors or ""):
-        return []
-    lines = []
-    for path in sorted(tasks.open_tickets(root)):
-        try:
-            with open(os.path.join(root, path), encoding="utf-8") as stream:
-                files = re.search(r"(?mi)^\s*files:\s*(.+)$", stream.read())
-        except OSError:
-            continue
-        hit = sorted({f.strip() for f in (files.group(1) if files else "").split(",")
-                      if re.match(r"\.?/?(\.git|\.codex|\.agents)(/|$)", f.strip())})
-        if hit:
-            lines.append(f"- `{os.path.basename(path)}` declares `{', '.join(hit)}`")
-    return lines
-
-
 def brief(root, cli="claude", executors=None, reviewers=None, checks=(), overlaps=(), terminals=False,
-          adopted=(), unwritable=()):
+          adopted=()):
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     instructions = (os.path.join(here, "agents", "orchestrator.md") if cli == "claude"
                     else "the `tr-orchestrator` agent in `.codex/agents/` and the `tr-process-plan` skill, section 5")
@@ -166,9 +146,7 @@ def brief(root, cli="claude", executors=None, reviewers=None, checks=(), overlap
          f"wave run `{cli_path} models run execution --ticket <path> --prompt \"<handoff>\" --detach` (one call per "
          f"ticket, all in the same message), then ONE `{cli_path} models wait <id> <id> ... --timeout 540` for the "
          "whole wave: it returns when all of them reported, with each report and the branch to merge. Merge each "
-         "branch into the demand branch, then `git worktree remove --force` and delete the branch. An executor on "
-         "Codex cannot write to `.git` nor listen on a port inside its sandbox: when its report says so, run its "
-         "checks yourself in its worktree and commit its worktree for it before merging. Each report comes with the "
+         "branch into the demand branch, then `git worktree remove --force` and delete the branch. Each report comes with the "
          "paths of a log of that terminal and of the agent's own transcript. Open them only by the criteria in your "
          "instructions (a report that is BLOCKED or contradicted by a check, a terminal that ended without a "
          "report, a rejection you cannot explain), and never whole: `grep` for what you look for or `tail` the "
@@ -193,9 +171,6 @@ def brief(root, cli="claude", executors=None, reviewers=None, checks=(), overlap
         *(["", "Executors still running from a previous departure (do NOT dispatch these tickets again: wait for "
            f"them with `{cli_path} models wait <run> ... --timeout 540` and integrate what they report):", *adopted]
           if adopted else []),
-        *(["", "Tickets a Codex executor cannot finish (its sandbox does not write to `.git`, `.codex` or `.agents`); "
-           "give these to a Claude executor, or report the block to the maestro before dispatching:", *unwritable]
-          if unwritable else []),
         "",
         f"An executor that cannot run a command where it is (no network, a folder it cannot write) asks you instead "
         f"of giving up: `{cli_path} models wait` returns with `pede um comando` and exit 6. You decide, without "
@@ -237,6 +212,26 @@ def _state(root):
     return tasks.coordination(root, "orchestrator.json")
 
 
+HOOKS_GRACE = 180  # segundos que um orquestrador Codex tem para mostrar que os hooks do tr rodam nele
+
+
+def _hooks_folder(root):
+    folder = tasks.coordination(root, "orchestrator-hooks")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def _without_rails(root):
+    """Um orquestrador Codex aberto há mais de `HOOKS_GRACE` s sem nenhum sinal dos hooks do tr: roda sem trilho."""
+    try:
+        with open(_state(root), encoding="utf-8") as stream:
+            state = json.load(stream)
+    except (OSError, ValueError):
+        return False
+    return (state.get("cli") == "codex" and time.time() - state.get("at", time.time()) > HOOKS_GRACE
+            and not os.path.isfile(os.path.join(_hooks_folder(root), "hooks-alive")))
+
+
 def _session(root):
     try:
         with open(_state(root), encoding="utf-8") as stream:
@@ -247,7 +242,7 @@ def _session(root):
 
 def wait(root, seconds):
     """A espera do maestro: 0 com o relato; 1 se o terminal fechou sem relato; 5 se a tela espera uma pessoa;
-    4 se a tela não muda há `STALE` s; 3 no fim do prazo (chame de novo)."""
+    4 se a tela não muda há `STALE` s; 7 se um orquestrador Codex roda sem os hooks do tr; 3 no fim do prazo."""
     session, deadline = _session(root), time.time() + seconds
     last, since = None, time.time()
     while True:
@@ -263,6 +258,12 @@ def wait(root, seconds):
             if due:
                 print("\n" + due)
             return 0
+        if session and terminal.alive(session) and _without_rails(root):
+            terminal.stop(session, tasks.coordination(root, f"terminal-{session}.log"))
+            print("o orquestrador Codex rodou sem os hooks do tr (sem trilho) e foi desmontado. É um passo do dono, uma "
+                  "vez por máquina: abra `codex` nesta pasta, abra a revisão de hooks (o aviso de hooks não revisados na tela) e confie nos hooks do plugin `tr`, e parta de novo (`./tr doctor` confere).",
+                  file=sys.stderr)
+            return 7
         if not session or not terminal.alive(session):
             print("o orquestrador encerrou sem gravar o relato: confira `tr-harness status` e abra outro a partir dos "
                   "handoffs", file=sys.stderr)
@@ -370,8 +371,7 @@ def main(argv):
         executors = "claude:sonnet"
     trip = tasks.trip(root, create="--print" not in argv) or ""
     adopted = running_executors(root)
-    unwritable = unwritable_for_codex(root, executors)
-    text = brief(root, choice["cli"], executors, reviewers, checks, overlaps, terminals, adopted, unwritable)
+    text = brief(root, choice["cli"], executors, reviewers, checks, overlaps, terminals, adopted)
     session = terminal.name("orq", certs.demand(root), choice.get("model") or choice["cli"])
     if "--print" in argv:
         print(text + "\n\n$ tmux new-session -d -s " + session + " ...")
@@ -390,8 +390,12 @@ def main(argv):
     try:
         # o nome do modelo é um apelido: no Codex vira o id mais novo (`sol` sozinho o Codex recusa)
         model = models_cli._runtime_model(choice) if choice.get("model") else None
+        alive = _hooks_folder(root)  # cada chamada de ferramenta com os hooks do tr deixa aqui o sinal de que rodaram
+        if os.path.exists(os.path.join(alive, "hooks-alive")):
+            os.remove(os.path.join(alive, "hooks-alive"))
         terminal.open_agent(root, session, choice["cli"], model, path,
-                            {"TR_ROLE": "orchestrator", "TR_DEMAND": certs.demand(root), "TR_TRIP": trip},
+                            {"TR_ROLE": "orchestrator", "TR_DEMAND": certs.demand(root), "TR_TRIP": trip,
+                             "FULLCHICO_RUN_DIR": alive},
                             record=tasks.coordination(root, f"terminal-{session}.raw.log"))
     except terminal.Unavailable as error:
         print(f"o orquestrador não abriu: {error}", file=sys.stderr)
@@ -402,8 +406,6 @@ def main(argv):
         print("embarque " + line)
     for line in overlaps:
         print("embarque: mesma onda, mesmo arquivo " + line)
-    for line in unwritable:
-        print("embarque: um executor Codex não grava ali " + line)
     for line in adopted:
         print("embarque: executor já rodando, será adotado " + line)
     print(f"viagem `{trip}`: os executores e revisores desta partida carregam esta assinatura.")
