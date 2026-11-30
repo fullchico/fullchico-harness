@@ -183,7 +183,7 @@ escolhidos a cada viagem.
 
 - **Claude Code:** plugins `tr` e `memory` ligados só no projeto, com os hooks que aplicam os trilhos.
 - **Codex:** os mesmos scripts, em `.codex/harness/`. Os hooks só rodam depois que você confia neles no
-  Codex; sem isso, o plugin recusa abrir um executor Codex e diz como resolver.
+  Codex; sem isso, o trabalho de um agente Codex não conta, e o plugin diz como resolver.
 
 O instalador também traz o que o fluxo usa:
 
@@ -202,10 +202,10 @@ O instalador também traz o que o fluxo usa:
   hook barra o agente de escrevê-lo, tudo aparece no diff, e qualquer um recalcula os hashes.
 - O certificado prova que a etapa aconteceu contra o critério aceito, não que o revisor foi bom.
 - Sem o sandbox nativo (`install --sandbox`), os portões são controle de fluxo, não isolamento do sistema.
-- Um orquestrador Codex roda com rede liberada e com `.git`, a pasta de estado do plugin e a do tmux graváveis:
-  sem isso o sandbox do Codex o impede de coordenar. O executor Codex não recebe nada disso.
-- No Codex o isolamento do agente é parcial: os plugins e skills do usuário ainda carregam, e no modo
-  protegido ele não grava em `.git`; o orquestrador faz o commit por ele.
+- O Codex trabalha como o Claude: sem a prisão do sistema, com o trilho nos hooks do `tr`. O Codex só roda hook
+  confiado: uma vez por máquina, abra `codex` no projeto e confie nos hooks do plugin `tr` (`./tr doctor`
+  confere). Sem isso, o trabalho de um agente Codex não conta. Os plugins e skills do usuário no Codex ainda
+  carregam nos agentes.
 - Uma tela que só uma pessoa responde (confiar numa pasta nova, revisar um hook que mudou) para o agente até
   você responder.
 - O estúdio e o histórico de entregas são locais: não vão para outra máquina nem para o Git.
