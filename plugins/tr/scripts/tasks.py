@@ -355,9 +355,57 @@ def delivery(root, trip_id):
         return None
 
 
-def delivered_trips(root, limit=None):
+DETAILS = 30  # detalhes por viagem: é uma lista para ler, não um banco
+
+
+def set_detail(root, trip_id, name, value):
+    """Grava, troca ou (com valor vazio) remove o detalhe `name` do retrato da viagem. Devolve o retrato, ou None
+    se a viagem não tem retrato."""
+    record = delivery(root, trip_id)
+    if not record:
+        return None
+    name, value = " ".join((name or "").split())[:60], " ".join((value or "").split())[:500]
+    details = [d for d in record.get("details") or [] if d.get("name") != name]
+    if value:
+        if len(details) >= DETAILS:
+            raise ValueError(f"esta viagem já tem {DETAILS} detalhes: remova um antes de incluir outro.")
+        details.append({"name": name, "value": value})
+    record["details"] = details
+    record_delivery(root, record)
+    return record
+
+
+def forget_delivery(root, trip_id):
+    """O dono apagou esta entrega do histórico: o retrato some e ela sai da lista. Só o que é de consulta é
+    tocado; se for a última viagem da demanda, a assinatura fica (é ela que diz que a demanda foi entregue)."""
+    import glob
+    import json
+    import ledger
+    if not trip_id or re.sub(r"[^\w.-]", "_", trip_id) != trip_id:
+        return False
+    gone = False
+    try:
+        os.remove(os.path.join(_history(root), trip_id + ".json"))
+        gone = True
+    except OSError:
+        pass
+    for path in glob.glob(os.path.join(ledger.state_dir(root) or "-", "demands", "*", "trip.json")):
+        try:
+            with open(path, encoding="utf-8") as stream:
+                data = json.load(stream)
+            if data.get("id") == trip_id and data.get("closed") and not data.get("forgotten"):
+                data["forgotten"] = True
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump(data, stream)
+                gone = True
+        except (OSError, ValueError):
+            continue
+    return gone
+
+
+def delivered_trips(root, limit=None, forgotten=True):
     """As viagens entregues deste repositório, a mais recente primeiro: [{demand, trip, at, record}]. `record`
-    diz que há retrato guardado (`delivery`). A viagem em `trip.json` cobre a entrega feita antes de o retrato existir."""
+    diz que há retrato guardado (`delivery`). `forgotten=False` é a lista que o dono vê: sem as que ele apagou. A viagem em `trip.json` cobre a entrega feita antes de o retrato existir."""
     import glob
     import json
     import ledger
@@ -377,7 +425,7 @@ def delivered_trips(root, limit=None):
                 data = json.load(stream)
         except (OSError, ValueError):
             continue
-        if data.get("closed") and data.get("id") and data["id"] not in seen:
+        if data.get("closed") and data.get("id") and data["id"] not in seen and (forgotten or not data.get("forgotten")):
             found.append({"demand": os.path.basename(os.path.dirname(path)), "trip": data["id"],
                           "at": int(data.get("closedAt", data.get("at", 0)) * 1000)})
     return sorted(found, key=lambda item: -item["at"])[:limit]

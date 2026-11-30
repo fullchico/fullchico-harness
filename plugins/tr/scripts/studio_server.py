@@ -74,10 +74,14 @@ def handler(root, token, touch):
 
         def do_POST(self):
             touch()
-            if self.path != f"/{token}/open":
+            if self.path not in (f"/{token}/open", f"/{token}/forget"):
                 return self._send(404, "not found", "text/plain")
             size = min(int(self.headers.get("Content-Length") or 0), 2048)
             form = urllib.parse.parse_qs(self.rfile.read(size).decode("utf-8", "replace"))
+            if self.path == f"/{token}/forget":  # o dono apaga uma entrega do histórico (a página confirma antes)
+                import tasks
+                tasks.forget_delivery(root, (form.get("trip") or [""])[0])
+                return self._send(303, headers=[("Location", f"/{token}")])
             name, back = (form.get("agent") or [""])[0], (form.get("back") or [""])[0]
             if name in watch_cli.sessions(root):  # só um agente deste repositório, pelo nome que o tmux dá
                 open_window(name)

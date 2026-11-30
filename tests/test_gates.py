@@ -467,7 +467,7 @@ class TestProtectionAndInit(Case):
         self.assertEqual(hooks["PostToolUse"][0]["matcher"], "Bash")
         self.assertNotIn("matcher", hooks["SubagentStop"][0])
         self.assertTrue(os.access(PLUGIN / "bin/gate", os.X_OK))
-        for skill in ("gates", "configure", "process-plan", "quality-check", "bugs-hunt", "skills-discover"):
+        for skill in ("gates", "configure", "process-plan", "quality-check", "bugs-hunt", "skills-discover", "studio"):
             self.assertTrue((PLUGIN / f"skills/{skill}/SKILL.md").exists(), skill)
         self.assertIn("codex doctor --json", (PLUGIN / "skills/configure/SKILL.md").read_text())
         self.assertFalse((PLUGIN / "skills/grill-me").exists(), "a entrevista é a skill grilling de Matt, invocada")

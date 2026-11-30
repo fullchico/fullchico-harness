@@ -37,6 +37,7 @@ tr: a CLI do FullChico Harness neste projeto.   uso: ./tr <comando> [<sub-comand
   ./tr gates <...>       portões do projeto: --check, --accept, --set, --register, --prepare-seat ...
   ./tr models <...>      modelos por papel: show, configure ...
   ./tr demand <...>      demandas em paralelo: open, list, path
+  ./tr trip <...>        detalhes de uma viagem entregue (o PR, um link, uma nota): list, show, detail "<nome>" "<valor>"
   ./tr ports | evidence  portas no ar e a pasta de evidência do estado atual
 
 Os agentes usam os mesmos comandos como `tr-harness <comando>` (mais os de coordenação: orchestrate, report,
@@ -59,5 +60,6 @@ TXT
   doctor)  exec python3 -I "$dir/scripts/doctor_cli.py" "$@" ;;
   watch)   exec python3 -I "$dir/scripts/watch_cli.py" "$@" ;;
   demand)  exec python3 -I "$dir/scripts/demand_cli.py" "$@" ;;
-  *) echo "comando desconhecido: $cmd (veja \`./tr help\`)" >&2; echo "uso: tr-harness gates|models|cost|deliver|status|skill|wait|balance|orchestrate|demand|report|evidence|ports|watch|doctor|owner <args>" >&2; exit 2 ;;
+  trip)    exec python3 -I "$dir/scripts/trip_cli.py" "$@" ;;
+  *) echo "comando desconhecido: $cmd (veja \`./tr help\`)" >&2; echo "uso: tr-harness gates|models|cost|deliver|status|skill|wait|balance|orchestrate|demand|report|evidence|ports|watch|doctor|trip|owner <args>" >&2; exit 2 ;;
 esac
