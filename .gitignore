@@ -1,0 +1,10 @@
+.superpowers/
+__pycache__/
+*.pyc
+.playwright-mcp/
+graphify-out/
+.DS_Store
+node_modules/
+.scratch/
+motor/mattloop/target/
+plugins/fc/bin/mattloop

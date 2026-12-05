@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Compila o mattloop e instala em plugins/fc/bin/ (o binário fica fora do Git).
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cargo build --release --manifest-path "$root/motor/mattloop/Cargo.toml"
+mkdir -p "$root/plugins/fc/bin"
+cp "$root/motor/mattloop/target/release/mattloop" "$root/plugins/fc/bin/mattloop"
+chmod +x "$root/plugins/fc/bin/mattloop"
+echo "ok: plugins/fc/bin/mattloop"

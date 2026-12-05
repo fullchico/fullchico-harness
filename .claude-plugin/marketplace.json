@@ -1,0 +1,14 @@
+{
+  "name": "fullchico",
+  "description": "FullChico Harness marketplace.",
+  "owner": {
+    "name": "FullChico"
+  },
+  "plugins": [
+    {
+      "name": "fc",
+      "source": "./plugins/fc",
+      "description": "FullChico Harness: amarra o ciclo do Matt com hooks e guards nativos do Claude Code."
+    }
+  ]
+}
