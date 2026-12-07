@@ -11,7 +11,7 @@ Responda ao dono em português, curto, a partir deste texto; responda só ao ram
 O plugin é um facilitador nativo do Claude Code: configura agentes, skills, ganchos, guardrails, MCP e memória do jeito que a doc oficial manda, e amarra o ciclo do Matt Pocock (skills `mattpocock-skills`) com ganchos. **O dono só participa da entrevista**; depois do "ok" o ciclo segue sozinho até a retro. Toda materialização e todo gate passam pelo prompt de permissão do dono.
 
 ## Instalação (no terminal, dentro da pasta do projeto)
-`fullchico setup .` — assistente: cria a pasta e o git se faltarem, confere as **ferramentas** (Matt, ponytail, headroom, rtk, graphify) nas versões travadas, liga o plugin, grava as regras (modelo da sessão, subagentes em Sonnet, aceite do dono pelo prompt), liga as ferramentas no projeto e mostra o doctor. Tudo o que grava vira commit `chore(fullchico): preparação …`. Projeto vindo da v5: `fullchico install --fresh` mostra o plano e `--yes` o executa.
+`fullchico setup .` — assistente: cria a pasta e o git se faltarem, confere as **ferramentas** (Matt, ponytail, headroom, rtk, graphify) nas versões travadas, liga o plugin, grava as regras (modelo da sessão, subagentes em Sonnet, aceite do dono pelo prompt), liga as ferramentas no projeto e mostra o doctor. Tudo o que grava vira commit `chore(fullchico): preparação …`. Projeto com uma instalação anterior do harness: `fullchico install --fresh` mostra o plano e `--yes` o executa.
 
 ## Projeto novo (pasta vazia)
 ```bash
