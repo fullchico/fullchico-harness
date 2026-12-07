@@ -62,6 +62,11 @@ pub(crate) fn fix(dir: &Path) -> Result<Vec<String>, String> {
         settings["env"]["PONYTAIL_DEFAULT_MODE"] = "ultra".into();
         done.push("gravei env.PONYTAIL_DEFAULT_MODE=\"ultra\" em .claude/settings.json".to_string());
     }
+    // a telemetria do headroom vem ligada (opt-out): desligada por padrão; só o envio, a compressão segue igual
+    if settings["env"].get("HEADROOM_BEACON").is_none() {
+        settings["env"]["HEADROOM_BEACON"] = "off".into();
+        done.push("gravei env.HEADROOM_BEACON=\"off\" em .claude/settings.json (telemetria do headroom desligada)".to_string());
+    }
     if settings.get("model").is_none() {
         settings["model"] = "opus".into();
         done.push("gravei model=\"opus\" em .claude/settings.json".to_string());

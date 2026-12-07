@@ -117,6 +117,7 @@ fn setup_happy_without_a_terminal_runs_every_step_in_order_with_plain_text() {
         at += i + step.len();
     }
     assert!(std::fs::read_to_string(r.join(".claude/settings.json")).unwrap().contains("CLAUDE_CODE_SUBAGENT_MODEL"));
+    assert!(std::fs::read_to_string(r.join(".claude/settings.json")).unwrap().contains(r#""HEADROOM_BEACON": "off""#));
 }
 
 #[test]

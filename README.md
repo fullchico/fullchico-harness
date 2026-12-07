@@ -5,7 +5,7 @@ nativos**: o Matt entrevista e conduz a demanda, os hooks conferem **por arquivo
 barram os atalhos, e a memória do projeto fica atualizada para o Claude não se perder. O que o motor confere e o que
 fica só como orientação das skills está dito em [O que é imposto e o que é orientação](#o-que-é-imposto-e-o-que-é-orientação).
 
-Sem npm. O harness vive neste repositório: você clona, compila e aponta para um projeto.
+O harness vive neste repositório: você clona, compila e liga em cada projeto.
 
 ---
 
@@ -26,34 +26,77 @@ quando a versão instalada difere da travada. **Atualizar as ferramentas = mudar
 Matt, ponytail e headroom ficam instalados **na máquina** (escopo `user`); rtk, graphify e headroom no `PATH`. O `fullchico` é
 ligado **por projeto**.
 
-## Instalar as ferramentas (uma vez por máquina)
+## Instalar do zero, passo a passo
+
+### Passo 1: pré-requisitos (uma vez por máquina)
+
+| Programa | Para quê | Como conferir |
+|---|---|---|
+| [Claude Code](https://docs.claude.com/en/docs/claude-code) | onde o harness roda | `claude --version` |
+| git | clonar e versionar | `git --version` |
+| [Rust](https://rustup.rs) | compilar o motor | `cargo --version` |
+| [Homebrew](https://brew.sh) | instalar o rtk | `brew --version` |
+| [uv](https://docs.astral.sh/uv/) | instalar graphify e headroom | `uv --version` |
+
+Sem Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` e abra um terminal novo.
+Sem uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+
+### Passo 2: o harness e as ferramentas (uma vez por máquina)
 
 ```bash
-# plugins (escopo da máquina)
+git clone https://github.com/fullchico/fullchico-harness.git ~/fullchico-harness
+~/fullchico-harness/tools/install
+```
+
+O `tools/install` confere os pré-requisitos e para dizendo o que falta. Depois instala os plugins do Claude Code (Matt,
+ponytail, headroom) no escopo da máquina e os programas nas versões travadas: rtk pelo brew, graphify e headroom pela
+uv. Por fim, compila o motor e põe o `fullchico` em `~/.local/bin`. Pode rodar de novo: o que já está instalado fica.
+
+<details>
+<summary>O que o script roda, para fazer à mão</summary>
+
+```bash
 claude plugin marketplace add DietrichGebert/ponytail
 claude plugin marketplace add headroomlabs-ai/headroom
 claude plugin install mattpocock-skills@claude-plugins-official --scope user
 claude plugin install ponytail@ponytail --scope user
 claude plugin install headroom@headroom-marketplace --scope user
-
-# programas
 brew install rtk
-uv tool install graphifyy
-uv tool install headroom-ai
+uv tool install graphifyy==<versão>   # versões em plugins/fullchico/core-versions.json; o graphify só sai pelo PyPI (uv, pipx ou pip); não há fórmula no brew
+uv tool install headroom-ai==<versão>
+cd ~/fullchico-harness && tools/build-fullchico
+mkdir -p ~/.local/bin && ln -sf "$PWD/plugins/fullchico/bin/fullchico" ~/.local/bin/fullchico
 ```
+</details>
 
-## Instalar o harness
+### Passo 3: ligar num projeto (em cada projeto, novo ou existente)
 
 ```bash
-git clone https://github.com/fullchico/fullchico-harness.git
-cd fullchico-harness
-tools/build-fullchico                                   # compila a CLI
-ln -s "$PWD/plugins/fullchico/bin/fullchico" ~/.local/bin/fullchico   # CLI no PATH
-
-# em cada projeto (pasta nova ou existente)
-mkdir ~/www/meu-projeto && cd ~/www/meu-projeto
-fullchico setup .
+fullchico setup ~/www/meu-projeto      # projeto novo: a pasta é criada
+# ou, num projeto que já existe:
+cd ~/www/projeto-existente && fullchico setup .
 ```
+
+O setup termina com `0 obrigatório(s) vermelho(s)` quando está tudo certo. Ele também desliga a telemetria do headroom no projeto (`HEADROOM_BEACON=off`).
+
+### Passo 4: usar
+
+```bash
+cd ~/www/meu-projeto && claude
+```
+
+Na primeira abertura, o Claude Code pergunta se você confia na pasta e se libera o MCP `graphify` do projeto: confirme os dois.
+Depois é só fazer o pedido em linguagem natural ("quero uma API para cadastrar gatos"): a entrevista começa sozinha.
+
+### Atualizar
+
+```bash
+cd ~/fullchico-harness && git pull && tools/install
+```
+
+Todo projeto ligado lê este clone, então todos pegam a versão nova. Atualize entre demandas, nunca com uma aberta.
+
+### Detalhes do setup
 
 O `fullchico setup` é um assistente (`tools/setup <pasta>` faz o mesmo e recompila antes). A pasta pode ainda não existir (projeto do
 zero): o setup cria a pasta e o repositório git, com um commit inicial vazio na `main`. Recusa, sem tocar em nada: a pasta pessoal (ali a configuração é a global do
@@ -177,6 +220,7 @@ O radar (`fullchico radar`) é fonte interna da busca de skills, junto com o ski
 - Todo agente gerado pelo registro recebe a instrução de onde escrever a evidência de um passo, mesmo o que não é de gate; o guard só aceita a do agente certo.
 - O aviso de `loop add` para agente sem `Write` só olha o mapa: não vê agente escrito à mão em `.claude/agents/` nem `disallowedTools`.
 - Só o revisor de Spec precisa de `TESTS: pass`. Os gates de fechamento carimbam o commit sem rodar a suíte: num projeto novo, `audit` e `review` rodaram em paralelo, cada um com sua evidência, e confiaram no resultado do revisor de Spec.
+- A telemetria do headroom (envio de contadores de uso, sem conteúdo) vem ligada. O `install` grava `HEADROOM_BEACON=off` nas settings do projeto, e isso vale para o proxy que uma sessão do projeto sobe. O proxy é um só na máquina (porta 8787): se um projeto sem o harness o subir primeiro, o envio segue ligado até ele reiniciar. Desligar não muda a compressão.
 - O sandbox do Claude Code, que fecha o Bash para os arquivos protegidos, vem desligado e ligá-lo é decisão sua.
 
 ## Onde fica cada coisa no projeto
@@ -228,7 +272,7 @@ Os submódulos fazem a entrevista pela `grilling` do Matt antes de gravar. Isso 
 | `fullchico status [--session <id>]` | demanda e etapa da sessão, com o próximo passo |
 | `fullchico next` | só o texto do próximo passo |
 | `fullchico install` | instala as regras do harness no projeto (modelos, permissões, MCP do grafo) |
-| `fullchico install --fresh [--yes]` | projeto vindo da v5: mostra o plano de limpeza; com `--yes`, executa (pede o seu prompt) |
+| `fullchico install --fresh [--yes]` | projeto com uma instalação anterior do harness: mostra o plano de limpeza; com `--yes`, executa (pede o seu prompt) |
 | `fullchico analyze` | analisa o projeto (stack, scripts, processo concorrente, grafo) |
 | `fullchico plugin [list]` | estado de cada ferramenta: instalado · ligado · ativo |
 | `fullchico plugin on\|off <item\|all>` | liga ou desliga uma ferramenta só neste projeto |
@@ -261,11 +305,6 @@ Os submódulos fazem a entrevista pela `grilling` do Matt antes de gravar. Isso 
 Volte a este repositório, abra uma sessão aqui e aponte o projeto. Os logs das sessões ficam em
 `~/.claude/projects/<projeto>/`; a análise deles mostra onde o processo falhou. Ajustes do harness são feitos aqui;
 personalização por projeto só a partir do que os logs mostrarem.
-
-## Versões anteriores
-
-A v5 está na branch [`legacy`](https://github.com/fullchico/fullchico-harness/tree/legacy), só como backup. Não há porte
-nem suporte.
 
 ## Licença
 

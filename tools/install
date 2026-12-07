@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Prepara a máquina numa passada: confere os pré-requisitos, instala as ferramentas nas versões travadas
+# (plugins/fullchico/core-versions.json), compila o motor e põe o `fullchico` no PATH.
+# Pode rodar de novo: o que já está instalado fica como está. Uso: tools/install
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+pin() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$root/plugins/fullchico/core-versions.json"; }
+step() { printf '\n… %s\n' "$1"; }
+
+step "conferindo os pré-requisitos"
+missing=0
+need() { command -v "$1" >/dev/null || { echo "✗ falta $1: $2"; missing=1; }; }
+need claude "https://docs.claude.com/en/docs/claude-code"
+need git    "https://git-scm.com"
+need cargo  "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh  (e abra um terminal novo)"
+need brew   "https://brew.sh"
+need uv     "curl -LsSf https://astral.sh/uv/install.sh | sh"
+[ "$missing" = 0 ] || { echo "instale o que falta e rode tools/install de novo."; exit 1; }
+echo "✓ claude, git, cargo, brew e uv"
+
+step "plugins do Claude Code (escopo da máquina)"
+claude plugin marketplace add DietrichGebert/ponytail >/dev/null
+claude plugin marketplace add headroomlabs-ai/headroom >/dev/null
+for p in mattpocock-skills@claude-plugins-official ponytail@ponytail headroom@headroom-marketplace; do
+  claude plugin install "$p" --scope user >/dev/null && echo "✓ $p"
+done
+
+step "programas"
+brew list rtk >/dev/null 2>&1 || brew install rtk
+echo "✓ rtk $(rtk --version 2>/dev/null | head -1)"
+# já na versão travada, fica como está (venha de onde vier); senão, instala pela uv
+pinned() { "$1" --version 2>/dev/null | grep -q "$2"; }
+pinned graphify "$(pin graphify)" || uv tool install --force "graphifyy==$(pin graphify)" >/dev/null
+echo "✓ graphify $(pin graphify)"
+pinned headroom "$(pin headroom)" || uv tool install --force "headroom-ai==$(pin headroom)" >/dev/null
+echo "✓ headroom $(pin headroom)"
+
+step "compilando o motor"
+"$root/tools/build-fullchico"
+
+step "pondo o fullchico no PATH"
+mkdir -p "$HOME/.local/bin"
+ln -sf "$root/plugins/fullchico/bin/fullchico" "$HOME/.local/bin/fullchico"
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) echo "✓ $HOME/.local/bin/fullchico" ;;
+  *) echo "✓ link criado; falta $HOME/.local/bin no PATH: echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc e abra um terminal novo" ;;
+esac
+
+printf '\n== pronto: em cada projeto, rode  fullchico setup <pasta do projeto>\n'
