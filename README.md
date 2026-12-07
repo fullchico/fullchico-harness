@@ -1,6 +1,10 @@
 <img src="https://fullchico.github.io/fullchico-harness/mascote.png" alt="" width="72" align="right">
 
-# FullChico Harness
+# FullChico Harness (v5, obsoleta)
+
+> [!WARNING]
+> **Obsoleta: esta branch não é mantida, não recebe correções e não é recomendada.** Ela guarda a v5 só como
+> histórico. A versão atual está na branch [`main`](https://github.com/fullchico/fullchico-harness/tree/main).
 
 [![npm](https://img.shields.io/npm/v/@fullchico/harness?label=npm&color=1d1b16)](https://www.npmjs.com/package/@fullchico/harness)
 [![ci](https://github.com/fullchico/fullchico-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/fullchico/fullchico-harness/actions/workflows/ci.yml)
