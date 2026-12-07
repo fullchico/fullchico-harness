@@ -6,5 +6,5 @@ graphify-out/
 .DS_Store
 node_modules/
 .scratch/
-motor/mattloop/target/
-plugins/fc/bin/mattloop
+motor/fullchico/target/
+plugins/fullchico/bin/fullchico

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Compila o fullchico e instala em plugins/fullchico/bin/ (o binário fica fora do Git).
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cargo build --release --quiet --manifest-path "$root/motor/fullchico/Cargo.toml"
+mkdir -p "$root/plugins/fullchico/bin"
+cp "$root/motor/fullchico/target/release/fullchico" "$root/plugins/fullchico/bin/fullchico"
+chmod +x "$root/plugins/fullchico/bin/fullchico"
+echo "ok: plugins/fullchico/bin/fullchico"

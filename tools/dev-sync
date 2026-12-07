@@ -1,2 +1,6 @@
 #!/usr/bin/env bash
-exec python3 -I "$(dirname "$0")/dev_sync.py" "$@"
+# Compila o motor e liga o fullchico vivo deste repositório num projeto: tools/dev-sync <projeto>
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+"$root/tools/build-fullchico" >/dev/null
+exec "$root/plugins/fullchico/bin/fullchico" dev-sync "$@"

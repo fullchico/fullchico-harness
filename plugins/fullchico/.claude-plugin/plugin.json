@@ -1,0 +1,14 @@
+{
+  "name": "fullchico",
+  "version": "1.0.0",
+  "description": "Liga o ciclo do Matt Pocock ao Claude Code: da entrevista à entrega provada, sem pedir o dono depois da confirmação.",
+  "author": {
+    "name": "FullChico"
+  },
+  "license": "MIT",
+  "dependencies": [
+    "mattpocock-skills@claude-plugins-official",
+    "ponytail@ponytail",
+    "headroom@headroom-marketplace"
+  ]
+}
