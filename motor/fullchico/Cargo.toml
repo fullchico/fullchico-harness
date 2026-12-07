@@ -1,0 +1,12 @@
+[package]
+name = "fullchico"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11.3"
+cliclack = "=0.5.7"
+
+[workspace]

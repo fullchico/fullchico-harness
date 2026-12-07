@@ -28,7 +28,7 @@ mkdir -p "$DEST" && cd "$DEST" || exit 1
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 (cd "$SRC" && git ls-files -z | grep -zvE '^(docs|internal|site)/' | xargs -0 tar -cf - ) | tar -xf - || exit 1
 
-python3 -I "$SRC/tools/private_check.py" "$DEST" "$TERMS" || { echo "export-public: nada foi commitado." >&2; exit 1; }
+"$SRC/tools/build-fullchico" >/dev/null && "$SRC/plugins/fullchico/bin/fullchico" private-check "$DEST" "$TERMS" || { echo "export-public: nada foi commitado." >&2; exit 1; }
 
 git add -A
 if git diff --cached --quiet; then echo "export-public: nada mudou desde a última exportação."; exit 0; fi
