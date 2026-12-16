@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Compila o motor e liga um projeto: sem --dev ao link estável (que não é movido), com --dev a este repositório.
-# tools/dev-sync [--dev] <projeto>
-set -euo pipefail
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-"$root/tools/build-fullchico" >/dev/null
-exec "$root/plugins/fullchico/bin/fullchico" dev-sync "$@"

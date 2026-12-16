@@ -31,4 +31,4 @@ case ":$PATH:" in
   *) echo "✓ link criado; falta $HOME/.local/bin no PATH: echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc e abra um terminal novo" ;;
 esac
 
-printf '\n== pronto: em cada projeto, ligue o plugin (tools/dev-sync) e rode  /fullchico  numa sessão nova\n'
+printf '\n== pronto: em cada projeto, instale o plugin (claude plugin install fullchico@<marketplace> --scope project) e rode  /fullchico  numa sessão nova\n'

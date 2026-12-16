@@ -25,6 +25,7 @@ Pedido do dono: `$ARGUMENTS`
 | integrar uma ferramenta ("conecte Figma/Linear/banco") | `mcp` | `.mcp.json` |
 | buscar, instalar ou criar skills | `skills` | `.claude/skills/` e `.agents/skills/` |
 | "o que falta no projeto?", sugestões, sem gravar | `analyze` | nada (relatório) |
+| "essa skill do plugin está ruim", ajustar o próprio plugin | `f` | o texto da skill, no repositório do plugin (pede a permissão do dono) |
 
 ## Roteamento
 1. Ache o pedido na tabela. Se mais de uma linha serve, pergunte ao dono qual. Se nenhuma serve, diga isso e não grave nada.

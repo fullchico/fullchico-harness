@@ -15,6 +15,8 @@ Plugin do Claude Code que **monta o harness do projeto por linguagem natural**: 
 | "conecte o Context7 / Playwright / GitHub" | `/fullchico:mcp` | `.mcp.json` |
 | "ache uma skill para X" | `/fullchico:skills` | `.agents/skills/` e `.claude/skills/` |
 | "o que falta no projeto?" | `/fullchico:analyze` | nada (relatório) |
+| "o projeto saiu dos trilhos" | `/fullchico:doctor` | tudo acima, com o seu sim |
+| "essa skill está ruim" | `/fullchico:f` | o texto da skill, neste repositório |
 
 Todas as skills são **só do dono**: o Claude não as carrega sozinho, e o contexto fica limpo.
 
@@ -29,6 +31,8 @@ Todas as skills são **só do dono**: o Claude não as carrega sozinho, e o cont
 
 Instale o plugin no projeto (`claude plugin install fullchico@<marketplace> --scope project`), abra uma sessão nova e rode `/fullchico`. Hooks, regras e agentes valem numa sessão nova.
 
+**Não há modo dev.** A skill é texto versionado neste repositório. Se uma skill estiver ruim, rode `/fullchico:f <o que errou>`: ele acha a skill, propõe a menor mudança e edita o texto aqui, com commit. As pastas das skills têm regra de permissão `ask` no nível do usuário, então cada edição pede a permissão do dono na sessão e outra sessão não consegue alterá-las sozinha.
+
 ## Comandos do motor (`fullchico`)
 
 | Comando | O que faz |
@@ -39,7 +43,6 @@ Instale o plugin no projeto (`claude plugin install fullchico@<marketplace> --sc
 | `analyze` | stack, sinais e scripts do projeto |
 | `skills context\|list` | contexto do projeto e skills do mapa |
 | `doctor` | confere ponytail, skills do Matt, rtk, hooks e agentes |
-| `dev-sync [--dev] <pasta>` | liga o plugin deste repositório num projeto (desenvolvimento) |
 | `private-check <pasta>` | confere uma pasta que vai a público |
 | `hook rtk` | gancho que reescreve comandos pelo rtk |
 

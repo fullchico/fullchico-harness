@@ -2,7 +2,7 @@ mod base;
 mod config;
 mod layers;
 
-use layers::{analysis, devsync, doctor, private, registry};
+use layers::{analysis, doctor, private, registry};
 
 use serde_json::Value;
 use std::io::{Read, Write};
@@ -24,7 +24,6 @@ fn main() {
     match args.get(1).map(String::as_str) {
         Some("doctor") => std::process::exit(doctor::run(&args[2..])),
         Some("analyze") => std::process::exit(analysis::run(&args[2..])),
-        Some("dev-sync") => std::process::exit(devsync::run(&args[2..])),
         Some("private-check") => std::process::exit(private::run(&args[2..])),
         Some("registry") => std::process::exit(registry::run_registry(&args[2..])),
         Some("skills") => std::process::exit(registry::run_skills(&args[2..])),
@@ -52,7 +51,6 @@ Subcomandos:
   skills    contexto do projeto para buscar skills e lista das skills do mapa
   analyze   stack, sinais e scripts do projeto
   doctor    ponytail, skills do Matt, rtk, settings e o mapa do projeto
-  dev-sync  liga o fullchico vivo deste repositório num projeto
   private-check  confere uma pasta que vai a público (caminho, e-mail, termos privados)
   hook      gancho do Claude Code (`hook rtk`, JSON no stdin)
 ";
