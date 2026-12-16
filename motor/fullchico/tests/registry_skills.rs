@@ -28,7 +28,7 @@ fn strings(v: &Value) -> Vec<&str> {
 fn context_in_an_empty_project_is_all_empty_and_never_fails() {
     let r = git_repo("sk-ctx-empty");
     let c = context(&r);
-    for k in ["signals", "terms", "decisions", "modules", "installed"] {
+    for k in ["signals", "terms", "decisions", "installed"] {
         assert_eq!(c[k], json!([]), "{k}: {c}");
     }
     assert_eq!(c["stack"], "", "{c}");
@@ -44,16 +44,12 @@ fn context_outside_a_git_repo_still_answers() {
 }
 
 #[test]
-fn context_reads_analysis_glossary_adrs_graph_and_installed_skills() {
+fn context_reads_analysis_glossary_adrs_and_installed_skills() {
     let r = git_repo("sk-ctx-full");
     write(&r.join(".git/fullchico/analysis.json"), r#"{"version":1,"signals":{"stack":"js","signals":["fastify","sqlite"]}}"#);
     write(&r.join("GLOSSARY.md"), "# Glossário\n\n- **Consulta**: um atendimento marcado.\n**Tutor:** quem cuida do gato.\n\nTexto com **negrito solto** sem dois pontos.\n");
     write(&r.join("docs/adr/0001-sqlite.md"), "# Usar SQLite no começo\n\nmotivo\n");
     write(&r.join("docs/adr/0002-sem-titulo.md"), "sem título\n");
-    let nodes: Vec<Value> = (0..12).map(|i| json!({"id": format!("n{i}"), "label": format!("mod{i}"), "source_file": format!("src/m{i}.ts")})).collect();
-    // n0 tem mais arestas: é o mais central
-    let links: Vec<Value> = (1..12).map(|i| json!({"source": "n0", "target": format!("n{i}")})).collect();
-    write(&r.join("graphify-out/graph.json"), &json!({"nodes": nodes, "links": links}).to_string());
     good_skill(&r, "revisar-agenda");
     skill_md(&r, "sem-frontmatter", "só texto\n");
     let c = context(&r);
@@ -61,9 +57,6 @@ fn context_reads_analysis_glossary_adrs_graph_and_installed_skills() {
     assert_eq!(strings(&c["signals"]), ["fastify", "sqlite"]);
     assert_eq!(strings(&c["terms"]), ["Consulta", "Tutor"], "{c}");
     assert_eq!(strings(&c["decisions"]), ["Usar SQLite no começo", "0002-sem-titulo"], "{c}");
-    let modules = strings(&c["modules"]);
-    assert_eq!(modules.len(), 10, "{c}");
-    assert_eq!(modules[0], "mod0");
     let installed = c["installed"].as_array().unwrap();
     let agenda = installed.iter().find(|s| s["name"] == "revisar-agenda").unwrap_or_else(|| panic!("{c}"));
     assert_eq!(agenda["description"], "faz revisar-agenda");
@@ -73,10 +66,8 @@ fn context_reads_analysis_glossary_adrs_graph_and_installed_skills() {
 fn context_survives_garbage_files() {
     let r = git_repo("sk-ctx-garbage");
     write(&r.join(".git/fullchico/analysis.json"), "isto não é json");
-    write(&r.join("graphify-out/graph.json"), "{ quebrado");
     write(&r.join("GLOSSARY.md"), "");
     let c = context(&r);
-    assert_eq!(c["modules"], json!([]));
     assert_eq!(c["stack"], "");
 }
 
@@ -230,34 +221,4 @@ fn check_flags_an_accepted_skill_that_is_absent_or_broken() {
     reg_cmd(&r, "apply", &[]);
     let all = doctor_findings(&r, &unique_home(), None);
     assert!(!all.iter().any(|f| f["id"].as_str().unwrap().starts_with("project.skill.")), "{all:?}");
-}
-
-#[test]
-fn machine_doctor_asks_for_find_skills_and_npx_as_recommended() {
-    let r = git_repo("sk-machine");
-    let home = unique_home();
-    let all = doctor_findings(&r, &home, None);
-    let f = finding(&all, "machine.find-skills");
-    assert_eq!((f["ok"].clone(), f["level"].clone()), (json!(false), json!("recommended")), "{f}");
-    assert!(f["fix"].as_str().unwrap().contains("npx skills add vercel-labs/skills@find-skills"), "{f}");
-    write(&home.join(".agents/skills/find-skills/SKILL.md"), "---\nname: find-skills\ndescription: x\n---\n");
-    assert_eq!(finding(&doctor_findings(&r, &home, None), "machine.find-skills")["ok"], true);
-    let home2 = unique_home();
-    write(&home2.join(".claude/skills/find-skills/SKILL.md"), "---\nname: find-skills\ndescription: x\n---\n");
-    assert_eq!(finding(&doctor_findings(&r, &home2, None), "machine.find-skills")["ok"], true);
-}
-
-#[test]
-fn machine_doctor_flags_a_missing_npx() {
-    let r = git_repo("sk-npx");
-    let empty = temp("sk-npx-emptybin");
-    // PATH só com o git (o doctor precisa dele); sem npx
-    let git = String::from_utf8(std::process::Command::new("which").arg("git").output().unwrap().stdout).unwrap();
-    let gitdir = std::path::Path::new(git.trim()).parent().unwrap().to_path_buf();
-    let bin = temp("sk-npx-bin");
-    std::os::unix::fs::symlink(gitdir.join("git"), bin.join("git")).unwrap();
-    let path = std::env::join_paths([bin, empty]).unwrap();
-    let all = doctor_findings(&r, &unique_home(), Some(&path));
-    let f = finding(&all, "machine.npx");
-    assert_eq!((f["ok"].clone(), f["level"].clone()), (json!(false), json!("recommended")), "{f}");
 }

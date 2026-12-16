@@ -46,10 +46,6 @@ pub fn run(root: &Path) -> i32 {
             code = 1;
         }
     }
-    super::check::write(root);
-    if code == 0 && !crate::base::git::commit_layer_reporting(root, "registry") {
-        code = 1;
-    }
     if code == 0 && unaccepted > 0 {
         eprintln!("{unaccepted} item(ns) declarado(s) sem aceite vigente do dono: o que passou foi aplicado, o resto espera `fullchico registry --save`.");
         code = 1;

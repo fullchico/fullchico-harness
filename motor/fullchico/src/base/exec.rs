@@ -4,10 +4,6 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Roda `program args` em `dir`; devolve o stdout se sair com sucesso dentro de `timeout`.
-pub fn capture(dir: &Path, program: &str, args: &[&str], timeout: Duration) -> Option<String> {
-    capture_with_stdin(dir, program, args, None, timeout)
-}
 
 /// O programa existe em algum diretório do PATH?
 pub fn on_path(program: &str) -> bool {

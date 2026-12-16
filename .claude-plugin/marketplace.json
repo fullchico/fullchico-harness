@@ -8,7 +8,7 @@
     {
       "name": "fullchico",
       "source": "./plugins/fullchico",
-      "description": "FullChico Harness: amarra o ciclo do Matt com hooks e guards nativos do Claude Code."
+      "description": "FullChico: monta o harness do projeto por linguagem natural (hooks, guardrails, agentes, MCP e skills nativos)."
     }
   ]
 }

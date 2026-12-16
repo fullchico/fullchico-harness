@@ -1,14 +1,9 @@
 {
   "name": "fullchico",
-  "version": "1.0.1",
-  "description": "Liga o ciclo do Matt Pocock ao Claude Code: da entrevista à entrega provada, sem pedir o dono depois da confirmação.",
+  "version": "2.0.0",
+  "description": "Monta o harness do projeto por linguagem natural: hooks, guardrails, agentes, MCP e skills nativos, a partir de uma entrevista (grilling do Matt) e da análise do projeto.",
   "author": {
     "name": "FullChico"
   },
-  "license": "MIT",
-  "dependencies": [
-    "mattpocock-skills@claude-plugins-official",
-    "ponytail@ponytail",
-    "headroom@headroom-marketplace"
-  ]
+  "license": "MIT"
 }
