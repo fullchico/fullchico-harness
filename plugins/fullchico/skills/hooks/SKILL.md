@@ -3,6 +3,7 @@ name: hooks
 description: Cria hooks do projeto (.claude/settings.json) a partir de um pedido em linguagem natural — lembrar uma skill ou processo, rodar um teste ao editar, bloquear o fim da conversa até um passo. Só o dono invoca (/fullchico:hooks ou /fullchico <pedido>).
 argument-hint: "[o que o hook deve fazer]"
 disable-model-invocation: true
+allowed-tools: Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # Hooks do projeto

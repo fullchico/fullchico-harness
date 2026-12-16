@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepara a máquina numa passada: confere os pré-requisitos, instala o rtk, compila o motor e põe o `fullchico` no PATH.
-# Ponytail e as skills do Matt NÃO são da máquina: o `/fullchico` as instala por projeto (npx skills).
+# Instala também o mínimo de skills no escopo global (npx skills, Claude Code e Codex): Matt (grilling, domain-modeling, grill-with-docs) e find-skills. O ponytail é opcional (o /fullchico:doctor oferece).
 # Pode rodar de novo: o que já está instalado fica como está. Uso: tools/install
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -11,10 +11,16 @@ missing=0
 need() { command -v "$1" >/dev/null || { echo "✗ falta $1: $2"; missing=1; }; }
 need claude "https://docs.claude.com/en/docs/claude-code"
 need git    "https://git-scm.com"
+need node   "https://nodejs.org (22.20 ou mais novo, para o npx skills)"
 need cargo  "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh  (e abra um terminal novo)"
 need brew   "https://brew.sh"
 [ "$missing" = 0 ] || { echo "instale o que falta e rode tools/install de novo."; exit 1; }
 echo "✓ claude, git, cargo e brew"
+
+step "skills globais (mínimo)"
+export DISABLE_TELEMETRY=1
+npx -y skills@latest add mattpocock/skills --skill grilling --skill domain-modeling --skill grill-with-docs -g -a claude-code -a codex -y >/dev/null && echo "✓ grilling, domain-modeling, grill-with-docs"
+npx -y skills@latest add https://github.com/vercel-labs/skills --skill find-skills -g -a claude-code -a codex -y >/dev/null && echo "✓ find-skills"
 
 step "programas"
 brew list rtk >/dev/null 2>&1 || brew install rtk

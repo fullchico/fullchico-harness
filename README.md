@@ -4,7 +4,7 @@ Plugin do Claude Code que **monta o harness do projeto por linguagem natural**: 
 
 ## Como funciona
 
-1. `/fullchico` sozinho **inicia o projeto**: instala o ponytail e as skills do Matt por projeto (`npx skills`, vale para Claude Code e Codex), analisa o projeto e entrevista você com o `grilling` do Matt, com perguntas montadas a partir do que achou.
+1. `/fullchico` sozinho **inicia o projeto** (é o `doctor`): garante o mínimo do acervo, analisa o projeto, confere a saúde do harness e entrevista você com o `grilling` do Matt, com perguntas montadas a partir do que achou.
 2. `/fullchico <pedido>` escolhe a skill certa pelo mapa e grava a peça:
 
 | Pedido | Skill | Grava em |
@@ -20,12 +20,19 @@ Plugin do Claude Code que **monta o harness do projeto por linguagem natural**: 
 
 Todas as skills são **só do dono**: o Claude não as carrega sozinho, e o contexto fica limpo.
 
-## Pré-requisitos
+## Acervo e pré-requisitos
 
-- **ponytail** é o único item fixo. O init o instala por projeto e grava um hook que o ativa em toda sessão.
-- **Matt Pocock** (`grilling`, `domain-modeling`, `setup-matt-pocock-skills`): o `grilling` é o entrevistador, simples e consolidado.
+O acervo são as fontes completas do skills.sh. O `/fullchico` instala só o **mínimo**, globalmente (`npx skills`, vale para Claude Code e Codex), e compara o instalado com a fonte para achar skill removida, obsoleta ou desatualizada.
+
+| Fonte | Papel | Vem no init |
+|---|---|---|
+| `mattpocock/skills` | processo: `grilling` (entrevista), `domain-modeling` (glossário e ADRs), `grill-with-docs` (as duas juntas) | sim, forçado |
+| `vercel-labs/skills` | `find-skills`, para achar outras skills conforme o projeto evolui | sim, forçado |
+| `DietrichGebert/ponytail` | economia de tokens | **opcional**, o doctor oferece |
+
 - **rtk** é da máquina (economia de tokens no terminal); o plugin só reescreve comandos por ele.
 - Node 22.20 ou mais novo, para o `npx skills`.
+- O doctor recomenda em duas etapas: processo (as skills do Matt que servem ao projeto) e economia (ponytail).
 
 ## Usar num projeto
 

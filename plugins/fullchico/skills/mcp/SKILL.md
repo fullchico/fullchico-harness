@@ -3,6 +3,7 @@ name: mcp
 description: Conecta servidores MCP ao projeto (.mcp.json) a partir de um pedido em linguagem natural — Figma, Linear, banco, qualquer integração. Só o dono invoca (/fullchico:mcp ou /fullchico <pedido>).
 argument-hint: "[a integração que você quer]"
 disable-model-invocation: true
+allowed-tools: Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # MCP do projeto

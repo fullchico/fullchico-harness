@@ -3,6 +3,7 @@ name: skills
 description: Busca, instala e cria skills do projeto a partir de um pedido em linguagem natural, pelo skills.sh (npx skills) — vale para Claude Code e Codex. Só o dono invoca (/fullchico:skills ou /fullchico <pedido>).
 argument-hint: "[a skill que você procura]"
 disable-model-invocation: true
+allowed-tools: Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # Skills do projeto

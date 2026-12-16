@@ -3,6 +3,7 @@ name: agents
 description: Cria agentes do projeto (.claude/agents) a partir de um pedido em linguagem natural — revisor de código, validador, especialista da stack. Só o dono invoca (/fullchico:agents ou /fullchico <pedido>).
 argument-hint: "[o agente que você quer]"
 disable-model-invocation: true
+allowed-tools: Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # Agentes do projeto
