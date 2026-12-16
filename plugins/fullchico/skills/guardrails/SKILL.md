@@ -3,6 +3,7 @@ name: guardrails
 description: Cria guardrails do projeto (regras de permissão deny/ask/allow em .claude/settings.json) a partir de um pedido em linguagem natural — proteger o .env, barrar rm -rf, perguntar antes do push. Só o dono invoca (/fullchico:guardrails ou /fullchico <pedido>).
 argument-hint: "[o que barrar, perguntar ou liberar]"
 disable-model-invocation: true
+allowed-tools: Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # Guardrails do projeto

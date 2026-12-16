@@ -28,5 +28,8 @@ Stack, como roda o teste e o lint, e o que já existe de hook, guardrail, agente
 
 Cada linha cita o sinal que a motivou; sem sinal, não sugira. Sem lacuna, diga que não há.
 
+## 3b. Acervo de skills (só sugere)
+Compare as skills instaladas (`npx skills list -g`, `skills-lock.json`) com o que as fontes têm hoje (`DISABLE_TELEMETRY=1 npx -y skills@latest add <fonte> --list`): `mattpocock/skills` (processo), `vercel-labs/skills` (`find-skills`) e `DietrichGebert/ponytail` (economia, opcional). Aponte skill **removida ou obsoleta** (instalada, mas já fora da fonte), **nova** que serve ao projeto e **desatualizada**. Cada sugestão cita o sinal do projeto; para instalar, `/fullchico:doctor`.
+
 ## 4. Fechar
 Pergunte quais o dono quer e mande rodar `/fullchico <pedido>` para cada uma.

@@ -3,7 +3,7 @@ name: fullchico
 description: Instala e configura o harness do projeto por linguagem natural. Sem argumento, faz o doctor (analisa, acerta o setup e confere a saúde, para projeto novo ou existente). Com um pedido ("quero barrar o .env", "conecte o Figma", "um agente que revise"), escolhe a skill certa pelo mapa. Só o dono invoca.
 argument-hint: "[pedido em linguagem natural]"
 disable-model-invocation: true
-allowed-tools: Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add DietrichGebert/ponytail *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills *)
+allowed-tools: Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills *), Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # FullChico: harness por linguagem natural
@@ -32,4 +32,4 @@ Pedido do dono: `$ARGUMENTS`
 2. Leia `${CLAUDE_PLUGIN_ROOT}/skills/<skill>/SKILL.md` e siga-o com o pedido do dono. Não grave pelo contexto: toda peça sai pelo comando `fullchico add` (ou `remove`) daquela skill.
 
 ## Doctor (sem texto)
-Leia `${CLAUDE_PLUGIN_ROOT}/skills/doctor/SKILL.md` e siga-o inteiro: ferramentas por projeto (ponytail e Matt, por `npx skills`), análise como projeto existente, saúde das peças, lacunas, correção com o sim do dono e fechamento. Projeto novo ou existente é o mesmo caminho.
+Leia `${CLAUDE_PLUGIN_ROOT}/skills/doctor/SKILL.md` e siga-o inteiro: mínimo forçado do acervo (Matt: `grilling`, `domain-modeling`, `grill-with-docs`; mais `find-skills`, globais por `npx skills`), análise como projeto existente, saúde das peças, comparação do acervo com as fontes, recomendações em duas etapas (processo e economia, com o ponytail opcional), correção com o sim do dono e fechamento. Projeto novo ou existente é o mesmo caminho.

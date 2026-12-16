@@ -13,42 +13,48 @@ fn ok(v: &serde_json::Value, id: &str) -> bool {
 }
 
 #[test]
-fn empty_project_fails_ponytail_and_matt_and_keeps_settings_ok() {
+fn empty_project_fails_the_matt_minimum_and_only_recommends_the_rest() {
     let r = git_repo("doc-empty");
     let (code, v) = doc(&r, "doc-empty");
     assert_eq!(code, 1);
-    assert!(!ok(&v, "project.ponytail") && !ok(&v, "project.matt-skills"));
-    assert_eq!(finding(&v, "project.ponytail")["level"], "required");
+    assert!(!ok(&v, "project.matt-skills"));
+    assert_eq!(finding(&v, "project.matt-skills")["level"], "required");
+    assert_eq!(finding(&v, "project.ponytail")["level"], "recommended", "o ponytail é opcional");
+    assert_eq!(finding(&v, "project.find-skills")["level"], "recommended");
     assert!(ok(&v, "project.settings"), "settings ausente é legível (vazio)");
-    assert!(finding(&v, "project.ponytail")["fix"].as_str().unwrap().contains("skills@latest add"));
+    assert!(finding(&v, "project.matt-skills")["fix"].as_str().unwrap().contains("--skill grilling --skill domain-modeling --skill grill-with-docs"));
 }
 
 #[test]
-fn skills_in_either_project_folder_or_an_enabled_plugin_pass() {
+fn the_minimum_in_the_project_folder_or_an_enabled_plugin_passes() {
     let r = git_repo("doc-skills");
-    write(&r.join(".claude/skills/ponytail/SKILL.md"), "s\n");
     write(&r.join(".agents/skills/grilling/SKILL.md"), "s\n");
     let (code, v) = doc(&r, "doc-skills");
+    assert_eq!(code, 1, "só o grilling não basta: falta domain-modeling");
+    assert!(!ok(&v, "project.matt-skills"));
+    write(&r.join(".claude/skills/domain-modeling/SKILL.md"), "s\n");
+    let (code, v) = doc(&r, "doc-skills");
     assert_eq!(code, 0);
-    assert!(ok(&v, "project.ponytail") && ok(&v, "project.matt-skills"));
+    assert!(ok(&v, "project.matt-skills"));
     let p = git_repo("doc-plugins");
-    write(&p.join(".claude/settings.json"), r#"{"enabledPlugins":{"ponytail@ponytail":true,"mattpocock-skills@claude-plugins-official":true}}"#);
-    let (code, v) = doc(&p, "doc-plugins");
-    assert_eq!(code, 0);
-    assert!(ok(&v, "project.ponytail") && ok(&v, "project.matt-skills"));
+    write(&p.join(".claude/settings.json"), r#"{"enabledPlugins":{"mattpocock-skills@claude-plugins-official":true}}"#);
+    assert!(ok(&doc(&p, "doc-plugins").1, "project.matt-skills"));
     let off = git_repo("doc-off");
-    write(&off.join(".claude/settings.json"), r#"{"enabledPlugins":{"ponytail@ponytail":false}}"#);
-    assert!(!ok(&doc(&off, "doc-off").1, "project.ponytail"), "plugin desligado não conta");
+    write(&off.join(".claude/settings.json"), r#"{"enabledPlugins":{"mattpocock-skills@claude-plugins-official":false}}"#);
+    assert!(!ok(&doc(&off, "doc-off").1, "project.matt-skills"), "plugin desligado não conta");
 }
 
 #[test]
-fn a_skill_only_in_the_home_does_not_count() {
+fn skills_in_the_user_home_count() {
     let r = git_repo("doc-home");
     let home = temp("doc-home-h");
-    write(&home.join(".claude/skills/ponytail/SKILL.md"), "s\n");
-    let (_, out) = doctor(&r, &["--json"], &home);
+    for n in ["grilling", "domain-modeling", "find-skills", "ponytail"] {
+        write(&home.join(".agents/skills").join(n).join("SKILL.md"), "s\n");
+    }
+    let (code, out) = doctor(&r, &["--json"], &home);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert!(!ok(&v, "project.ponytail"));
+    assert_eq!(code, 0, "{out}");
+    assert!(ok(&v, "project.matt-skills") && ok(&v, "project.find-skills") && ok(&v, "project.ponytail"));
 }
 
 #[test]
