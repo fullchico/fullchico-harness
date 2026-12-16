@@ -1,5 +1,5 @@
 //! `apply` dos ganchos: `hooks.<id>` do mapa vira entrada em `.claude/settings.json` `hooks.<evento>[]`.
-use super::core::acceptance::{Accepted, Gate};
+use super::core::acceptance::{Accepted, Split};
 use super::core::check::{diverge, refused, why};
 use super::core::{map::set_owned, Applied, Item, Submodule};
 use crate::base::json::{load_strict, read_json, write_atomic};
@@ -159,8 +159,8 @@ impl Submodule for Hooks {
 
 fn apply_owned(root: &Path, owned: &mut Vec<Value>, accepted: &Accepted) -> Applied {
     let map = read_json(&config::path(root));
-    let Gate { kept: defs, held, report: skipped } =
-        accepted.gate(config::hooks(root), |d| format!("hooks.{}", d.id), |d| owned.iter().any(|o| o["id"] == d.id.as_str()), &map);
+    let Split { kept: defs, held, report: skipped } =
+        accepted.split(config::hooks(root), |d| format!("hooks.{}", d.id), |d| owned.iter().any(|o| o["id"] == d.id.as_str()), &map);
     let is_held = |o: &Value| held.contains(&format!("hooks.{}", o["id"].as_str().unwrap_or_default()));
     let unaccepted = skipped.len();
     if defs.is_empty() && owned.is_empty() {

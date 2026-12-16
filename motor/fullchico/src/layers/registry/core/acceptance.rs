@@ -78,26 +78,26 @@ impl Accepted {
 
     /// Separa os itens que podem ser materializados (aceitos, com o conteúdo do mapa igual ao aceito), os `held`
     /// (já aplicados antes mas sem aceite válido: ficam como estão, sem apagar nem atualizar) e o relato dos que não passaram.
-    pub fn gate<T>(&self, items: Vec<T>, id: impl Fn(&T) -> String, applied: impl Fn(&T) -> bool, map: &Value) -> Gate<T> {
-        let mut gate = Gate { kept: vec![], held: vec![], report: Report::new() };
+    pub fn split<T>(&self, items: Vec<T>, id: impl Fn(&T) -> String, applied: impl Fn(&T) -> bool, map: &Value) -> Split<T> {
+        let mut out = Split { kept: vec![], held: vec![], report: Report::new() };
         for item in items {
             let key = id(&item);
             match self.check(&key, &content_of(map, &key)).warning(&key) {
-                None => gate.kept.push(item),
+                None => out.kept.push(item),
                 Some(why) => {
-                    gate.report.push(Ok(why));
+                    out.report.push(Ok(why));
                     if applied(&item) {
-                        gate.held.push(key);
+                        out.held.push(key);
                     }
                 }
             }
         }
-        gate
+        out
     }
 }
 
-/// O resultado do `gate`.
-pub struct Gate<T> {
+/// O resultado do `split`.
+pub struct Split<T> {
     pub kept: Vec<T>,
     /// Ids já aplicados antes que não passaram: o artefato e o registro de dono continuam como estão.
     pub held: Vec<String>,

@@ -34,9 +34,16 @@ O acervo são as fontes completas do skills.sh. O `/fullchico` instala só o **m
 - Node 22.20 ou mais novo, para o `npx skills`.
 - O doctor recomenda em duas etapas: processo (as skills do Matt que servem ao projeto) e economia (ponytail).
 
-## Usar num projeto
+## Instalar
 
-Instale o plugin no projeto (`claude plugin install fullchico@<marketplace> --scope project`), abra uma sessão nova e rode `/fullchico`. Hooks, regras e agentes valem numa sessão nova.
+```bash
+git clone https://github.com/fullchico/fullchico-harness && cd fullchico-harness
+tools/install                      # compila o motor, instala o rtk e o mínimo de skills (Matt e find-skills, global)
+claude plugin marketplace add "$PWD"
+claude plugin install fullchico@fullchico --scope user
+```
+
+O binário `fullchico` não vai no git: o `tools/install` o compila em `plugins/fullchico/bin/`, e o marketplace aponta para essa pasta. Abra uma sessão nova num projeto e rode `/fullchico`. Hooks, regras e agentes valem numa sessão nova.
 
 **Não há modo dev.** A skill é texto versionado neste repositório. Se uma skill estiver ruim, rode `/fullchico:f <o que errou>`: ele acha a skill, propõe a menor mudança e edita o texto aqui, com commit. As pastas das skills têm regra de permissão `ask` no nível do usuário, então cada edição pede a permissão do dono na sessão e outra sessão não consegue alterá-las sozinha.
 
