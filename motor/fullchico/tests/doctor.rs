@@ -1,0 +1,92 @@
+//! Doctor: ponytail e skills do Matt no projeto, rtk na máquina, settings legível e o mapa.
+mod common;
+use common::reg::*;
+use common::*;
+
+fn doc(r: &Path, name: &str) -> (i32, serde_json::Value) {
+    let (code, out) = doctor(r, &["--json"], &temp(&format!("{name}-h")));
+    (code, serde_json::from_str(&out).unwrap())
+}
+
+fn ok(v: &serde_json::Value, id: &str) -> bool {
+    finding(v, id)["ok"].as_bool().unwrap()
+}
+
+#[test]
+fn empty_project_fails_ponytail_and_matt_and_keeps_settings_ok() {
+    let r = git_repo("doc-empty");
+    let (code, v) = doc(&r, "doc-empty");
+    assert_eq!(code, 1);
+    assert!(!ok(&v, "project.ponytail") && !ok(&v, "project.matt-skills"));
+    assert_eq!(finding(&v, "project.ponytail")["level"], "required");
+    assert!(ok(&v, "project.settings"), "settings ausente é legível (vazio)");
+    assert!(finding(&v, "project.ponytail")["fix"].as_str().unwrap().contains("skills@latest add"));
+}
+
+#[test]
+fn skills_in_either_project_folder_or_an_enabled_plugin_pass() {
+    let r = git_repo("doc-skills");
+    write(&r.join(".claude/skills/ponytail/SKILL.md"), "s\n");
+    write(&r.join(".agents/skills/grilling/SKILL.md"), "s\n");
+    let (code, v) = doc(&r, "doc-skills");
+    assert_eq!(code, 0);
+    assert!(ok(&v, "project.ponytail") && ok(&v, "project.matt-skills"));
+    let p = git_repo("doc-plugins");
+    write(&p.join(".claude/settings.json"), r#"{"enabledPlugins":{"ponytail@ponytail":true,"mattpocock-skills@claude-plugins-official":true}}"#);
+    let (code, v) = doc(&p, "doc-plugins");
+    assert_eq!(code, 0);
+    assert!(ok(&v, "project.ponytail") && ok(&v, "project.matt-skills"));
+    let off = git_repo("doc-off");
+    write(&off.join(".claude/settings.json"), r#"{"enabledPlugins":{"ponytail@ponytail":false}}"#);
+    assert!(!ok(&doc(&off, "doc-off").1, "project.ponytail"), "plugin desligado não conta");
+}
+
+#[test]
+fn a_skill_only_in_the_home_does_not_count() {
+    let r = git_repo("doc-home");
+    let home = temp("doc-home-h");
+    write(&home.join(".claude/skills/ponytail/SKILL.md"), "s\n");
+    let (_, out) = doctor(&r, &["--json"], &home);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(!ok(&v, "project.ponytail"));
+}
+
+#[test]
+fn unreadable_settings_is_required() {
+    let r = git_repo("doc-bad-settings");
+    write(&r.join(".claude/settings.json"), "{oops");
+    let (code, v) = doc(&r, "doc-bad-settings");
+    assert_eq!(code, 1);
+    assert!(!ok(&v, "project.settings"));
+}
+
+#[test]
+fn rtk_is_recommended_and_found_on_the_path() {
+    let r = git_repo("doc-rtk");
+    let (_, v) = doc(&r, "doc-rtk");
+    let f = finding(&v, "machine.rtk");
+    assert_eq!((f["level"].as_str(), f["ok"].as_bool()), (Some("recommended"), Some(false)));
+    let path = fake_rtk();
+    let o = Command::new(env!("CARGO_BIN_EXE_fullchico")).args(["doctor", r.to_str().unwrap(), "--json"]).env("PATH", path).env("HOME", temp("doc-rtk-h")).output().unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(ok(&v, "machine.rtk"));
+}
+
+#[test]
+fn a_hook_of_the_map_without_its_program_and_an_invalid_agent_are_reported() {
+    let r = git_repo("doc-map");
+    cfg(&r, r#"{"hooks":{"fmt":{"event":"PostToolUse","command":"./scripts/nao-existe.sh"}},"agents":{"x":{"description":"d","model":"opus","instructions":"i"}}}"#);
+    let (_, v) = doc(&r, "doc-map");
+    assert!(!ok(&v, "project.registry.hooks.fmt.invalid"));
+    assert!(!ok(&v, "project.agent.x.invalid"));
+}
+
+#[test]
+fn doctor_writes_nothing() {
+    let r = git_repo("doc-readonly");
+    cfg(&r, AGENTS_MAP);
+    let before = snapshot(&r);
+    doc(&r, "doc-readonly");
+    assert_eq!(before, snapshot(&r));
+    assert!(!r.join(".git/fullchico").exists());
+}

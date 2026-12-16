@@ -49,32 +49,11 @@ fn apply_quotes_descriptions_that_would_break_the_frontmatter() {
 }
 
 #[test]
-fn doctor_flags_agent_without_description_and_other_checklist_breaks() {
-    let r = temp("reg-n");
-    git_init(&r);
-    write(&r.join(".claude/agents/sem-desc.md"), "---\nname: sem-desc\n---\ncorpo\n");
-    write(&r.join(".claude/agents/sem-front.md"), "corpo sem frontmatter\n");
-    write(&r.join(".claude/agents/ruim.md"), "---\nname: -ruim:x\ndescription: ok\nmodel: gpt-4\n---\n");
-    write(&r.join(".claude/agents/bom.md"), "---\nname: bom\ndescription: ok\nmodel: claude-sonnet-4-5\n---\n");
-    let v = project_json(&r, "reg-n", &temp("reg-n-h"));
-    assert!(has_finding(&v, "project.agent.sem-desc.description"));
-    assert!(has_finding(&v, "project.agent.sem-front.frontmatter"));
-    assert!(has_finding(&v, "project.agent.ruim.name"));
-    assert!(has_finding(&v, "project.agent.ruim.model"));
-    assert!(!v.as_array().unwrap().iter().any(|f| f["id"].as_str().unwrap().starts_with("project.agent.bom")));
-    let f = finding(&v, "project.agent.sem-desc.description");
-    assert_eq!(f["level"], "recommended");
-    assert_eq!(f["ok"], false);
-}
-
-#[test]
 fn doctor_flags_mapped_agent_without_file_or_out_of_date() {
     let r = temp("reg-o");
     git_init(&r);
     cfg(&r, AGENTS_MAP);
-    // o doctor não confere o mapa: só mostra o relatório que o apply gravou (aqui o apply recusou, sem aceite)
-    assert!(!has_finding(&project_json(&r, "reg-o", &temp("reg-o-h")), "project.agent.qualidade-fullchico.apply"));
-    reg_cmd(&r, "apply", &[]);
+    reg_cmd(&r, "apply", &[]); // sem aceite: nada é gerado
     let v = project_json(&r, "reg-o", &temp("reg-o-h"));
     let f = finding(&v, "project.agent.qualidade-fullchico.apply");
     assert!(f["fix"].as_str().unwrap().contains("fullchico apply"), "{f}");
@@ -111,13 +90,14 @@ fn apply_creates_an_agent_only_with_the_owner_yes() {
 }
 
 #[test]
-fn generated_agent_asks_for_the_verdict_line() {
+fn generated_agent_body_is_only_the_instructions_and_the_mark() {
     let r = git_repo("reg-v7");
     cfg(&r, AGENTS_MAP);
     accept(&r, &["agents.qualidade-fullchico"]);
     reg_cmd(&r, "apply", &[]);
     let text = fs::read_to_string(r.join(".claude/agents/qualidade-fullchico.md")).unwrap();
-    assert!(text.contains("VERDICT: ok") && text.contains("VERDICT: findings"), "{text}");
+    assert!(text.ends_with(&format!("Revise o diff.\nSeja direto.\n\n{MARK}\n")), "{text}");
+    assert!(!text.contains("VERDICT") && !text.contains("docs/specs"), "{text}");
 }
 
 #[test]
@@ -253,13 +233,6 @@ fn agent_skills_text_or_list_render_as_the_official_yaml_list() {
     }
     let (r, _, _) = apply_agent("reg-ag-noskills", agent(serde_json::json!({})));
     assert!(!fs::read_to_string(r.join(".claude/agents/a.md")).unwrap().contains("skills:"));
-}
-
-#[test]
-fn generated_agent_tells_where_to_write_the_step_report() {
-    let (r, _, _) = apply_agent("reg-ag-report", agent(serde_json::json!({})));
-    let text = fs::read_to_string(r.join(".claude/agents/a.md")).unwrap();
-    assert!(text.contains("docs/specs/<demanda>/<id-do-passo>.md") && text.contains("Commit: <sha"), "{text}");
 }
 
 /// `skills:` que aponta para skill ausente ou com `disable-model-invocation` não é pré-carregada (a doc oficial diz que o

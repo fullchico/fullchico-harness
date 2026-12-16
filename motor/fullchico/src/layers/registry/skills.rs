@@ -11,7 +11,6 @@ use std::path::Path;
 pub struct Skills;
 
 const PREFIX: &str = "skills.sh:";
-const MODULES: usize = 10;
 
 fn skill_file(root: &Path, name: &str) -> std::path::PathBuf {
     root.join(format!(".claude/skills/{name}/SKILL.md"))
@@ -179,7 +178,6 @@ fn context(root: &Path) -> Value {
         "signals": analysis["signals"]["signals"].as_array().cloned().unwrap_or_default(),
         "terms": terms,
         "decisions": adr_titles(root),
-        "modules": crate::layers::analysis::central_labels(root, MODULES),
         "installed": installed(root),
     })
 }
@@ -212,7 +210,7 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
             if args.iter().any(|a| a == "--json") {
                 println!("{}", serde_json::to_string_pretty(&c).unwrap_or_default());
             } else {
-                for k in ["stack", "signals", "terms", "decisions", "modules", "installed"] {
+                for k in ["stack", "signals", "terms", "decisions", "installed"] {
                     println!("{k}: {}", c[k]);
                 }
             }

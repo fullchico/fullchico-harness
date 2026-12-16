@@ -29,10 +29,10 @@ impl Applied {
 /// Um achado do relatório de conferência: mesmo formato que o doctor mostra (`id`, `level`, `ok`, `title`, `detail`, `fix`).
 pub type Item = Value;
 
-/// O contrato de todo submódulo do registro (agentes, ganchos, guardrails, MCP, passos do loop). Os `name` dos métodos são o
+/// O contrato de todo submódulo do registro (agentes, ganchos, guardrails, MCP, skills). Os `name` dos métodos são o
 /// id do item sem a categoria (`hooks.fmt` -> `fmt`; `guardrails.deny:Read(./.env)` -> `deny:Read(./.env)`).
 pub trait Submodule {
-    /// A categoria no mapa e no prefixo do id (`agents`, `hooks`, `guardrails`, `mcp`, `loop`).
+    /// A categoria no mapa e no prefixo do id (`agents`, `hooks`, `guardrails`, `mcp`, `skills`).
     fn kind(&self) -> &'static str;
     /// O `name` tem o formato de id da categoria? (Só o que vem depois do ponto; o núcleo já conferiu que não é vazio.)
     fn valid_id(&self, _name: &str) -> bool {
@@ -49,8 +49,8 @@ pub trait Submodule {
 }
 
 /// Os submódulos, na ordem do `apply` e do relatório.
-pub fn submodules() -> [&'static dyn Submodule; 6] {
-    [&super::gates::Gates, &super::agents::Agents, &super::hooks::Hooks, &super::guardrails::Guardrails, &super::mcp::Mcp, &super::skills::Skills]
+pub fn submodules() -> [&'static dyn Submodule; 5] {
+    [&super::agents::Agents, &super::hooks::Hooks, &super::guardrails::Guardrails, &super::mcp::Mcp, &super::skills::Skills]
 }
 
 /// O submódulo da categoria `kind`.

@@ -13,9 +13,6 @@ pub(crate) fn run(payload: &Value) -> Option<Value> {
         return None;
     }
     let dir = payload.get("cwd").and_then(|c| c.as_str()).map(PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-    if super::belt::switched_off(&dir, super::belt::RTK_SWITCH) {
-        return None;
-    }
     let out = capture_with_stdin(&dir, "rtk", &["hook", "claude"], Some(&payload.to_string()), std::time::Duration::from_secs(5))?;
     serde_json::from_str(out.trim()).ok()
 }

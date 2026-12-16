@@ -9,8 +9,10 @@ use std::time::Duration;
 
 const PLUGIN: &str = "fullchico";
 const MARKET: &str = "fullchico-local";
+/// O marketplace do modo dev: aponta para o repositório do binário que rodou `dev-sync --dev`.
+const DEV_MARKET: &str = "fullchico-dev";
 const V5: [&str; 2] = ["tr@fullchico", "memory@fullchico"];
-const DEPENDENCY_MARKETS: [&str; 3] = ["claude-plugins-official", "ponytail", "headroom-marketplace"];
+const DEPENDENCY_MARKETS: [&str; 2] = ["claude-plugins-official", "ponytail"];
 const CLAUDE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// O repositório do harness: o primeiro ancestral do binário com `plugins/fullchico/core-versions.json`.
@@ -25,20 +27,28 @@ fn claude(cwd: &Path, args: &[&str]) -> Result<String, String> {
     if out.status.success() { Ok(text) } else { Err(text) }
 }
 
-/// `~/.claude/fullchico-local` com o link para o plugin daqui, registrado no Claude.
-fn ensure_market(src: &Path) -> Result<(), String> {
-    let home = PathBuf::from(std::env::var_os("HOME").ok_or("sem HOME")?).join(".claude").join(MARKET);
+/// `~/.claude/<market>` com o link para o plugin daqui, registrado no Claude. Devolve a pasta para onde o link aponta:
+/// o link estável que já aponta para um plugin válido não é movido (rodar o binário dev não arrasta os outros projetos).
+fn ensure_market(src: &Path, market: &str) -> Result<PathBuf, String> {
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("sem HOME")?).join(".claude").join(market);
     std::fs::create_dir_all(home.join(".claude-plugin")).map_err(|e| e.to_string())?;
     let link = home.join(PLUGIN);
     if let Ok(meta) = link.symlink_metadata() {
         if !meta.file_type().is_symlink() {
             return Err(format!("{} existe e não é um link; não apago: tire à mão e rode de novo", link.display()));
         }
-        std::fs::remove_file(&link).map_err(|e| e.to_string())?;
     }
-    std::os::unix::fs::symlink(src.join("plugins").join(PLUGIN), &link).map_err(|e| e.to_string())?;
+    let mut target = src.join("plugins").join(PLUGIN);
+    if market == MARKET && link.join("core-versions.json").is_file() {
+        target = std::fs::read_link(&link).map_err(|e| e.to_string())?;
+    } else {
+        if link.symlink_metadata().is_ok() {
+            std::fs::remove_file(&link).map_err(|e| e.to_string())?;
+        }
+        std::os::unix::fs::symlink(&target, &link).map_err(|e| e.to_string())?;
+    }
     let manifest = json!({
-        "name": MARKET,
+        "name": market,
         "owner": {"name": "FullChico"},
         "description": "FullChico Harness (fullchico) em desenvolvimento: lê direto do repositório local.",
         "plugins": [{"name": PLUGIN, "source": format!("./{PLUGIN}"), "description": "FullChico Harness (fullchico) — desenvolvimento local."}],
@@ -47,10 +57,10 @@ fn ensure_market(src: &Path) -> Result<(), String> {
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n";
     std::fs::write(home.join(".claude-plugin/marketplace.json"), text).map_err(|e| e.to_string())?;
     let home_s = home.to_string_lossy().into_owned();
-    claude(&home, &["plugin", "marketplace", "update", MARKET])
+    claude(&home, &["plugin", "marketplace", "update", market])
         .or_else(|_| claude(&home, &["plugin", "marketplace", "add", &home_s]))
-        .map(|_| ())
-        .map_err(|e| format!("não registrei o marketplace {MARKET}: {e}"))
+        .map(|_| target)
+        .map_err(|e| format!("não registrei o marketplace {market}: {e}"))
 }
 
 /// As chaves `enabledPlugins` ligadas nas settings do projeto.
@@ -83,20 +93,23 @@ impl std::fmt::Display for SyncError {
 }
 
 /// Liga o projeto ao `fullchico` vivo; devolve as linhas do que fez (os avisos começam com `aviso:`).
-pub(crate) fn sync(project: &Path) -> Result<Vec<String>, SyncError> {
+pub(crate) fn sync(project: &Path, dev: bool) -> Result<Vec<String>, SyncError> {
     let project = project.canonicalize().map_err(|_| SyncError::Usage(format!("{} não existe", project.display())))?;
     if !project.join(".git").exists() {
         return Err(SyncError::Usage(format!("{} não é um repositório git", project.display())));
     }
-    sync_valid(&project).map_err(SyncError::Failed)
+    sync_valid(&project, if dev { DEV_MARKET } else { MARKET }).map_err(SyncError::Failed)
 }
 
-fn sync_valid(project: &Path) -> Result<Vec<String>, String> {
+fn sync_valid(project: &Path, market: &str) -> Result<Vec<String>, String> {
     let project = project.to_path_buf();
     let src = source().ok_or("não achei o repositório do harness a partir do binário")?;
-    ensure_market(&src)?;
-    let wanted = format!("{PLUGIN}@{MARKET}");
+    let target = ensure_market(&src, market)?;
+    let wanted = format!("{PLUGIN}@{market}");
     let mut lines = vec![];
+    if target != src.join("plugins").join(PLUGIN) {
+        lines.push(format!("aviso: o link estável continua em {}; para movê-lo, apague ~/.claude/{MARKET}/{PLUGIN} e rode de novo", target.display()));
+    }
     for key in project_plugins(&project) {
         if key.split('@').next() == Some(PLUGIN) && key != wanted {
             lines.push(match claude(&project, &["plugin", "uninstall", &key, "--scope", "project"]) {
@@ -113,16 +126,20 @@ fn sync_valid(project: &Path) -> Result<Vec<String>, String> {
         lines.push(format!("aviso: {key} ainda está ligado neste projeto; os ganchos da v5 rodam junto com o {PLUGIN}"));
     }
     let commit = exec::capture(&src, "git", &["rev-parse", "--short", "HEAD"], CLAUDE_TIMEOUT).unwrap_or_default();
-    lines.push(format!("{} lê o {PLUGIN} vivo deste repositório (commit {}); abra uma sessão nova lá", project.display(), commit.trim()));
+    lines.push(format!("{} usa {wanted}, de {} (binário rodado no commit {}); abra uma sessão nova lá", project.display(), target.display(), commit.trim()));
     Ok(lines)
 }
 
 pub fn run(args: &[String]) -> i32 {
-    let [project] = args else {
-        eprintln!("uso: fullchico dev-sync <pasta do projeto>");
-        return 2;
+    let (dev, project) = match args {
+        [flag, project] if flag == "--dev" => (true, project),
+        [project] if !project.starts_with('-') => (false, project),
+        _ => {
+            eprintln!("uso: fullchico dev-sync [--dev] <pasta do projeto>");
+            return 2;
+        }
     };
-    match sync(Path::new(project)) {
+    match sync(Path::new(project), dev) {
         Ok(lines) => {
             lines.iter().for_each(|l| println!("dev-sync: {l}"));
             0

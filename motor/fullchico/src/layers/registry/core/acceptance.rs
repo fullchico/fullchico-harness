@@ -1,16 +1,20 @@
 //! O aceite do dono: `fullchico registry --save` acumula decisões em `<git-common-dir>/fullchico/registry.json`;
-//! o `apply` e o `loop add` só materializam o item com decisão `yes` para o id dele **e** cujo conteúdo atual
+//! o `apply` só materializa o item com decisão `yes` para o id dele **e** cujo conteúdo atual
 //! tem o mesmo hash (sha256 do JSON canônico, chaves ordenadas) do conteúdo que o dono aceitou. O hash garante a
-//! integridade do mapa depois do aceite, não a autoria: o "yes" do dono vem do prompt de permissão (`permissions.ask`).
+//! integridade do mapa depois do aceite.
 use super::{find, Report};
 use crate::base::json::write_atomic;
-use crate::layers::contract;
+use crate::base::git;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-const FILE: &str = contract::ACCEPT_FILE;
+const FILE: &str = "registry.json";
+
+fn path(root: &Path) -> Option<PathBuf> {
+    git::common_dir(root).map(|d| d.join("fullchico").join(FILE))
+}
 
 /// Os ids aceitos (`yes`) do projeto, cada um com o hash do conteúdo aceito.
 pub struct Accepted(HashMap<String, String>);
@@ -38,7 +42,7 @@ pub fn content_of(map: &Value, id: &str) -> Value {
 }
 
 pub fn load(root: &Path) -> Accepted {
-    let doc: Value = contract::path(root, FILE).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let doc: Value = path(root).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let yes = doc["decisions"].as_array().into_iter().flatten().filter(|d| d["answer"] == "yes");
     Accepted(yes.filter_map(|d| Some((d["id"].as_str()?.to_string(), d["hash"].as_str()?.to_string()))).collect())
 }
@@ -114,7 +118,7 @@ fn validate(input: &Value) -> Result<Vec<Value>, String> {
     for d in decisions {
         let id = d["id"].as_str().ok_or("decisão sem `id` em texto")?;
         if !valid_id(id) {
-            return Err(format!("id fora do formato: {id} (use agents.<x>, hooks.<x>, guardrails.<lista>:<regra>, mcp.<x>, skills.<x> ou loop.<x>)"));
+            return Err(format!("id fora do formato: {id} (use agents.<x>, hooks.<x>, guardrails.<lista>:<regra>, mcp.<x> ou skills.<x>)"));
         }
         if !d["answer"].is_string() {
             return Err(format!("decisão {id}: `answer` deve ser texto"));
@@ -159,17 +163,29 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
             return 2;
         }
     };
-    let Some(path) = contract::path(root, FILE) else {
-        eprintln!("fora de um repositório Git");
-        return 2;
-    };
+    match save(root, new) {
+        Ok(path) => {
+            println!("registro gravado em {}", path.display());
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            2
+        }
+    }
+}
+
+/// Soma `decisions` (já validadas) ao aceite do projeto e grava; devolve o arquivo.
+pub fn save(root: &Path, new: Vec<Value>) -> Result<PathBuf, String> {
+    let path = path(root).ok_or("fora de um repositório Git")?;
     let old: Value = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let doc = json!({"version": 1, "head": crate::base::git::head(root), "generated_at": at, "decisions": merge(&old, new)});
-    if let Err(e) = write_atomic(&path, &doc) {
-        eprintln!("{e}");
-        return 2;
-    }
-    println!("registro gravado em {}", path.display());
-    0
+    write_atomic(&path, &doc)?;
+    Ok(path)
+}
+
+/// Valida e normaliza uma entrada `{"decisions":[...]}` (mesmo formato do `registry --save`).
+pub fn decisions(input: &Value) -> Result<Vec<Value>, String> {
+    validate(input)
 }
