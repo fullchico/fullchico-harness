@@ -1,5 +1,5 @@
 //! `apply` do MCP: `mcp.<nome>` do mapa vira servidor em `.mcp.json` (`mcpServers`).
-use super::core::acceptance::{Accepted, Gate};
+use super::core::acceptance::{Accepted, Split};
 use super::core::check::{diverge, why};
 use super::core::{map::set_owned, Applied, Item, Submodule};
 use crate::base::json::{load_strict, read_json, write_atomic};
@@ -78,8 +78,8 @@ impl Submodule for Mcp {
 
 fn apply_owned(root: &Path, owned: &mut Vec<Value>, accepted: &Accepted) -> Applied {
     let map = read_json(&config::path(root));
-    let Gate { kept: wanted, held, report: skipped } =
-        accepted.gate(config::mcp_servers(root), |(n, _)| format!("mcp.{n}"), |(n, _)| owned.iter().any(|o| o == n.as_str()), &map);
+    let Split { kept: wanted, held, report: skipped } =
+        accepted.split(config::mcp_servers(root), |(n, _)| format!("mcp.{n}"), |(n, _)| owned.iter().any(|o| o == n.as_str()), &map);
     let unaccepted = skipped.len();
     if wanted.is_empty() && owned.is_empty() {
         return Applied::new(skipped, unaccepted);

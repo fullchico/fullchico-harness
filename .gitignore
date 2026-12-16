@@ -1,9 +1,3 @@
-.superpowers/
-__pycache__/
-*.pyc
-.playwright-mcp/
 .DS_Store
-node_modules/
-.scratch/
 motor/fullchico/target/
 plugins/fullchico/bin/fullchico

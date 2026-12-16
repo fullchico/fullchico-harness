@@ -1,5 +1,5 @@
 //! `apply` dos guardrails: `guardrails.allow|ask|deny` do mapa vira regra em `permissions` de `.claude/settings.json`.
-use super::core::acceptance::{Accepted, Gate};
+use super::core::acceptance::{Accepted, Split};
 use super::core::check::{diverge, why};
 use super::core::{map::set_owned, Applied, Item, Submodule};
 use crate::base::json::{load_strict, read_json, write_atomic};
@@ -82,7 +82,7 @@ impl Submodule for Guardrails {
 
 fn apply_owned(root: &Path, owned: &mut Vec<Value>, accepted: &Accepted) -> Applied {
     let map = read_json(&config::path(root));
-    let Gate { kept: wanted, held, report: skipped } = accepted.gate(
+    let Split { kept: wanted, held, report: skipped } = accepted.split(
         config::guardrails(root),
         |(l, r)| format!("guardrails.{}", config::rule_key(l, r)),
         |(l, r)| owned.iter().any(|o| o == config::rule_key(l, r).as_str()),
