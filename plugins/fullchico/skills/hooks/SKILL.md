@@ -38,3 +38,5 @@ O motor confere que o programa do comando existe, grava no mapa e em `.claude/se
 
 ## 3. Mostrar ao dono
 Evento, matcher, comando e a entrada em `.claude/settings.json`. Prove rodando o comando à mão e mostrando a saída. Que o evento chega e o Claude obedece só se vê numa **sessão nova**.
+
+**Espelho no Codex (automático).** O mesmo `add` grava o gancho em `.codex/hooks.json` (comando com `$CLAUDE_PROJECT_DIR` trocado por `$(git rev-parse --show-toplevel)`, e `Edit|Write` ganha `apply_patch`), apontando para o **mesmo script**. Evento que o Codex não conhece é dito e não espelhado. Avise o dono: o Codex pede aprovação do gancho novo (`/hooks`), e o script precisa estar commitado para valer nos worktrees.

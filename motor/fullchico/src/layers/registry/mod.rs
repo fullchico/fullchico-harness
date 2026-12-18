@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 mod add;
 mod agents;
+mod codex;
 pub(crate) mod core;
 mod guardrails;
 mod hooks;
