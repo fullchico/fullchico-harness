@@ -21,10 +21,10 @@ O mesmo caminho serve para projeto **novo** (não há nada instalado: o doctor m
 | `vercel-labs/skills` | achar outras skills (`find-skills`) | `find-skills` |
 | `DietrichGebert/ponytail` | economia | nada: é **opcional** |
 
-## 1. Mínimo, forçado (global, Claude Code e Codex)
-Veja o que já existe em `~/.agents/skills/` e `.agents/skills/`. Para o que faltar do mínimo acima, mostre ao dono o que será instalado e de onde, e rode exatamente nesta forma (Node 22.20 ou mais novo):
-- `DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills --skill grilling --skill domain-modeling --skill grill-with-docs -g -a claude-code -a codex -y`
-- `DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills --skill find-skills -g -a claude-code -a codex -y`
+## 1. Mínimo, forçado (no projeto, Claude Code e Codex)
+Tudo mora **no projeto**: as skills ficam em `.agents/skills/` (Codex) com links em `.claude/skills/` (Claude Code), e o `skills-lock.json` registra fonte e commit; o dono versiona isso com o projeto. Veja o que já existe em `.agents/skills/` e no `skills-lock.json`. Para o que faltar do mínimo acima, mostre ao dono o que será instalado e de onde, e rode exatamente nesta forma (Node 22.20 ou mais novo):
+- `DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills --skill grilling --skill domain-modeling --skill grill-with-docs -a claude-code -a codex -y`
+- `DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills --skill find-skills -a claude-code -a codex -y`
 O `grilling` entrevista; a `domain-modeling` monta e mantém o `GLOSSARY.md` e os ADRs (`docs/adr/`); a `grill-with-docs` chama as duas. O rtk é da máquina (`which rtk`); não instale. Se o Claude Code negar a instalação, não contorne: mostre os comandos ao dono e siga.
 Depois rode `"${CLAUDE_PLUGIN_ROOT}/bin/fullchico" doctor` para o que falta.
 
@@ -44,15 +44,15 @@ Peça que referencia algo que sumiu é **velha**: candidata a `remove` ou a recr
 
 ## 4. Acervo contra as fontes (acha o errado e o obsoleto) — OBRIGATÓRIO
 Rode **os três comandos, nesta ordem, e guarde a saída de cada um** (é a evidência do passo):
-1. instalado: `npx skills list -g` e o `skills-lock.json` (fonte e commit de cada skill);
+1. instalado: `npx skills list` (do projeto) e o `skills-lock.json` (fonte e commit de cada skill);
 2. na fonte, **uma vez por fonte do acervo** (`mattpocock/skills`, `https://github.com/vercel-labs/skills`, `https://github.com/dietrichgebert/ponytail`): `DISABLE_TELEMETRY=1 npx -y skills@latest add <fonte> --list` (a lista atual completa, com descrição; é a leitura do skills.sh/<fonte>);
 3. atrasada: `DISABLE_TELEMETRY=1 npx -y skills@latest check` (sai 1 se há atualização).
-Aponte três coisas: **removida ou obsoleta** (instalada, mas já não existe na fonte: o skills.sh pode mostrar nomes antigos que o repositório já não tem), **nova** que serve ao projeto, e **desatualizada**. Atualizar é `npx skills update <nome>` e tirar é `npx skills remove <nome> -g`, cada um com o "sim" do dono.
+Aponte três coisas: **removida ou obsoleta** (instalada, mas já não existe na fonte: o skills.sh pode mostrar nomes antigos que o repositório já não tem), **nova** que serve ao projeto, e **desatualizada**. Atualizar é `npx skills update <nome>` e tirar é `npx skills remove <nome>` (no projeto), cada um com o "sim" do dono.
 
 ## 5. Rodada fechada de recomendações, em duas etapas — OBRIGATÓRIA, mesmo que a resposta seja "nenhuma"
 Sugira só o que o projeto pede, citando o sinal que motivou; perguntas fechadas (`AskUserQuestion`).
-1. **Processo (Matt).** Parta da lista que o `--list` de `mattpocock/skills` acabou de mostrar (passo 4): monte uma tabela **skill da lista | sinal do projeto | recomendar (sim/não)**, uma linha para cada skill que o projeto poderia usar (ex.: TypeScript, biblioteca com docs, tickets, bugs difíceis). Se nenhuma serve, escreva "nenhuma, porque <sinal>". Instale as aceitas com `--skill <nome> -g -a claude-code -a codex -y`.
-2. **Economia.** Ofereça só o **ponytail** (opcional; se aceito: `DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/dietrichgebert/ponytail --skill ponytail -g -a claude-code -a codex -y` e, se o dono quiser, o hook `SessionStart` que o ativa).
+1. **Processo (Matt).** Parta da lista que o `--list` de `mattpocock/skills` acabou de mostrar (passo 4): monte uma tabela **skill da lista | sinal do projeto | recomendar (sim/não)**, uma linha para cada skill que o projeto poderia usar (ex.: TypeScript, biblioteca com docs, tickets, bugs difíceis). Se nenhuma serve, escreva "nenhuma, porque <sinal>". Instale as aceitas **no projeto** com `--skill <nome> -a claude-code -a codex -y` (sem `-g`).
+2. **Economia.** Ofereça só o **ponytail** (opcional; se aceito: `DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/dietrichgebert/ponytail --skill ponytail -a claude-code -a codex -y` e, se o dono quiser, o hook `SessionStart` que o ativa).
 Dali em diante, quando surgir uma necessidade nova, use a `find-skills` (`npx skills find <consulta>`) e mostre o `SKILL.md` ao dono antes do "sim" (`/fullchico:skills`).
 
 ## 6. Lacunas do harness e correção

@@ -45,7 +45,7 @@ fn the_minimum_in_the_project_folder_or_an_enabled_plugin_passes() {
 }
 
 #[test]
-fn skills_in_the_user_home_count() {
+fn skills_only_in_the_user_home_do_not_count() {
     let r = git_repo("doc-home");
     let home = temp("doc-home-h");
     for n in ["grilling", "domain-modeling", "find-skills", "ponytail"] {
@@ -53,8 +53,8 @@ fn skills_in_the_user_home_count() {
     }
     let (code, out) = doctor(&r, &["--json"], &home);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(code, 0, "{out}");
-    assert!(ok(&v, "project.matt-skills") && ok(&v, "project.find-skills") && ok(&v, "project.ponytail"));
+    assert_eq!(code, 1, "{out}");
+    assert!(!ok(&v, "project.matt-skills") && !ok(&v, "project.find-skills"), "tudo vive no projeto");
 }
 
 #[test]

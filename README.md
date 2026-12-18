@@ -4,7 +4,7 @@ Plugin do Claude Code que **monta o harness do projeto por linguagem natural**: 
 
 ## Como funciona
 
-1. `/fullchico` sozinho **inicia o projeto** (é o `doctor`): garante o mínimo do acervo, analisa o projeto, confere a saúde do harness e entrevista você com o `grilling` do Matt, com perguntas montadas a partir do que achou.
+1. `/fullchico:init` **inicia o projeto** (novo ou existente): instala o mínimo do acervo no projeto, analisa o projeto, confere a saúde do harness e entrevista você com o `grilling` do Matt, com perguntas montadas a partir do que achou.
 2. `/fullchico <pedido>` escolhe a skill certa pelo mapa e grava a peça:
 
 | Pedido | Skill | Grava em |
@@ -15,14 +15,14 @@ Plugin do Claude Code que **monta o harness do projeto por linguagem natural**: 
 | "conecte o Context7 / Playwright / GitHub" | `/fullchico:mcp` | `.mcp.json` |
 | "ache uma skill para X" | `/fullchico:skills` | `.agents/skills/` e `.claude/skills/` |
 | "o que falta no projeto?" | `/fullchico:analyze` | nada (relatório) |
-| "o projeto saiu dos trilhos" | `/fullchico:doctor` | tudo acima, com o seu sim |
+| "o projeto saiu dos trilhos", conferir a saúde | `/fullchico:doctor` | tudo acima, com o seu sim |
 | "essa skill está ruim" | `/fullchico:f` | o texto da skill, neste repositório |
 
 Todas as skills são **só do dono**: o Claude não as carrega sozinho, e o contexto fica limpo.
 
 ## Acervo e pré-requisitos
 
-O acervo são as fontes completas do skills.sh. O `/fullchico` instala só o **mínimo**, globalmente (`npx skills`, vale para Claude Code e Codex), e compara o instalado com a fonte para achar skill removida, obsoleta ou desatualizada.
+O acervo são as fontes completas do skills.sh. O `/fullchico` instala só o **mínimo**, **dentro do projeto** (`npx skills`: `.agents/skills/` para o Codex, links em `.claude/skills/` para o Claude Code, e o `skills-lock.json` versionado com o projeto), e compara o instalado com a fonte para achar skill removida, obsoleta ou desatualizada.
 
 | Fonte | Papel | Vem no init |
 |---|---|---|
@@ -38,12 +38,12 @@ O acervo são as fontes completas do skills.sh. O `/fullchico` instala só o **m
 
 ```bash
 git clone https://github.com/fullchico/fullchico-harness && cd fullchico-harness
-tools/install                      # compila o motor, instala o rtk e o mínimo de skills (Matt e find-skills, global)
+tools/install                      # compila o motor e instala o rtk
 claude plugin marketplace add "$PWD"
 claude plugin install fullchico@fullchico --scope user
 ```
 
-O binário `fullchico` não vai no git: o `tools/install` o compila em `plugins/fullchico/bin/`, e o marketplace aponta para essa pasta. Abra uma sessão nova num projeto e rode `/fullchico`. Hooks, regras e agentes valem numa sessão nova.
+O binário `fullchico` não vai no git: o `tools/install` o compila em `plugins/fullchico/bin/`, e o marketplace aponta para essa pasta. Abra uma sessão nova num projeto e rode `/fullchico:init`. Hooks, regras e agentes valem numa sessão nova.
 
 **Não há modo dev.** A skill é texto versionado neste repositório. Se uma skill estiver ruim, rode `/fullchico:f <o que errou>`: ele acha a skill, propõe a menor mudança e edita o texto aqui, com commit. As pastas das skills têm regra de permissão `ask` no nível do usuário, então cada edição pede a permissão do dono na sessão e outra sessão não consegue alterá-las sozinha.
 
