@@ -12,7 +12,7 @@ fn run_hook(event: &str) {
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
     let Ok(payload) = serde_json::from_str::<Value>(&input) else { return };
-    let out = std::panic::catch_unwind(|| if event == "rtk" { base::rtk::run(&payload) } else { None }).ok().flatten();
+    let out = std::panic::catch_unwind(|| match event { "rtk" => base::rtk::run(&payload), "guard" => base::selfguard::run(&payload), _ => None }).ok().flatten();
     if let Some(o) = out {
         let _ = writeln!(std::io::stdout(), "{o}");
     }
