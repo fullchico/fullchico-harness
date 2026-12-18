@@ -10,11 +10,9 @@ use std::path::Path;
 /// O mínimo do Matt: a entrevista e o glossário/ADR (a `grill-with-docs` só chama as duas).
 const MATT_MIN: [&str; 2] = ["grilling", "domain-modeling"];
 
-/// A skill `name` está no projeto (`.claude/skills/`, `.agents/skills/`), na pasta do usuário (`~/.claude/skills/`, `~/.agents/skills/`)?
+/// A skill `name` está no projeto (`.claude/skills/` ou `.agents/skills/`)? O que mora só na pasta do usuário não conta: tudo vive no projeto.
 fn has_skill(dir: &Path, name: &str) -> bool {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let roots = [Some(dir.to_path_buf()), home].into_iter().flatten();
-    roots.into_iter().any(|r| [".claude/skills", ".agents/skills"].iter().any(|d| r.join(d).join(name).join("SKILL.md").is_file()))
+    [".claude/skills", ".agents/skills"].iter().any(|d| dir.join(d).join(name).join("SKILL.md").is_file())
 }
 
 /// Tudo de `names` está instalado, ou o plugin `prefix@*` está ligado em `enabledPlugins` do projeto?
@@ -42,14 +40,14 @@ fn project(dir: &Path) -> Vec<Finding> {
     let (matt, find, ponytail) = (installed(dir, &MATT_MIN, "mattpocock-skills@"), installed(dir, &["find-skills"], "find-skills@"), installed(dir, &["ponytail"], "ponytail@"));
     let mut out = vec![
         Finding::new("project.matt-skills", Level::Required, matt, "Skills do Matt (mínimo: grilling e domain-modeling)",
-            if matt { "instaladas no projeto ou no usuário, ou plugin ligado" } else { "falta `grilling` ou `domain-modeling` em .claude/skills/, .agents/skills/ (projeto ou ~) e o plugin não está ligado" },
-            "DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills --skill grilling --skill domain-modeling --skill grill-with-docs -g -a claude-code -a codex -y"),
+            if matt { "instaladas no projeto, ou plugin ligado" } else { "falta `grilling` ou `domain-modeling` em .claude/skills/ ou .agents/skills/ do projeto, e o plugin não está ligado" },
+            "DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills --skill grilling --skill domain-modeling --skill grill-with-docs -a claude-code -a codex -y"),
         Finding::new("project.find-skills", Level::Recommended, find, "find-skills (achar outras skills)",
-            if find { "instalada" } else { "sem `find-skills` em .claude/skills/ nem .agents/skills/ (projeto ou ~)" },
-            "DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills --skill find-skills -g -a claude-code -a codex -y"),
+            if find { "instalada" } else { "sem `find-skills` em .claude/skills/ nem .agents/skills/ do projeto" },
+            "DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills --skill find-skills -a claude-code -a codex -y"),
         Finding::new("project.ponytail", Level::Recommended, ponytail, "Ponytail (economia, opcional)",
             if ponytail { "instalado" } else { "não instalado; é opcional" },
-            "DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/dietrichgebert/ponytail --skill ponytail -g -a claude-code -a codex -y"),
+            "DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/dietrichgebert/ponytail --skill ponytail -a claude-code -a codex -y"),
     ];
     match load_strict(&dir.join(SETTINGS)) {
         Ok(_) => out.push(Finding::new("project.settings", Level::Required, true, ".claude/settings.json legível", "", "")),

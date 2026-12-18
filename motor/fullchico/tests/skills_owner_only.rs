@@ -16,5 +16,5 @@ fn every_skill_is_invoked_only_by_the_owner() {
         assert!(front.lines().any(|l| l.trim() == "disable-model-invocation: true"), "{} sem disable-model-invocation: true", e.file_name().to_string_lossy());
         names.push(e.file_name().to_string_lossy().to_string());
     }
-    assert!(names.contains(&"f".to_string()) && names.contains(&"fullchico".to_string()), "{names:?}");
+    assert!(["f", "fullchico", "init", "doctor"].iter().all(|n| names.contains(&n.to_string())), "{names:?}");
 }
