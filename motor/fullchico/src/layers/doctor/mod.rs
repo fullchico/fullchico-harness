@@ -45,10 +45,21 @@ fn project(dir: &Path) -> Vec<Finding> {
         Finding::new("project.find-skills", Level::Recommended, find, "find-skills (achar outras skills)",
             if find { "instalada" } else { "sem `find-skills` em .claude/skills/ nem .agents/skills/ do projeto" },
             "DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills --skill find-skills -a claude-code -a codex -y"),
-        Finding::new("project.ponytail", Level::Recommended, ponytail, "Ponytail (economia, opcional)",
-            if ponytail { "instalado" } else { "não instalado; é opcional" },
+        Finding::new("project.ponytail", Level::Required, ponytail, "Ponytail (economia de tokens)",
+            if ponytail { "instalado" } else { "não instalado no projeto" },
             "DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/dietrichgebert/ponytail --skill ponytail -a claude-code -a codex -y"),
     ];
+    // cada skill do mínimo vale para Claude Code (`.claude/skills/`) e Codex (`.agents/skills/`): o `npx skills` grava nas duas
+    let half: Vec<&str> = ["grilling", "domain-modeling", "grill-with-docs", "find-skills", "ponytail"]
+        .into_iter()
+        .filter(|n| {
+            let (c, a) = (dir.join(".claude/skills").join(n).join("SKILL.md").is_file(), dir.join(".agents/skills").join(n).join("SKILL.md").is_file());
+            c != a
+        })
+        .collect();
+    out.push(Finding::new("project.skills-both-agents", Level::Recommended, half.is_empty(), "Skills do mínimo nas duas pastas (Claude Code e Codex)",
+        &if half.is_empty() { "nenhuma skill só numa das pastas".to_string() } else { format!("só numa das pastas: {}", half.join(", ")) },
+        "Rode de novo o comando de instalação da skill (`npx skills add ... -a claude-code -a codex -y`): ele grava em `.agents/skills/` e liga em `.claude/skills/`."));
     match load_strict(&dir.join(SETTINGS)) {
         Ok(_) => out.push(Finding::new("project.settings", Level::Required, true, ".claude/settings.json legível", "", "")),
         Err(why) => out.push(Finding::new("project.settings", Level::Required, false, ".claude/settings.json ilegível", &why, "Corrija o JSON do arquivo.")),

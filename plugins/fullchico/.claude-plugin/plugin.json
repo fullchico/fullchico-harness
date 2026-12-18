@@ -1,6 +1,6 @@
 {
   "name": "fullchico",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Monta o harness do projeto por linguagem natural: hooks, guardrails, agentes, MCP e skills nativos, a partir de uma entrevista (grilling do Matt) e da análise do projeto.",
   "author": {
     "name": "FullChico"

@@ -3,7 +3,7 @@ name: fullchico
 description: Instala e configura o harness do projeto por linguagem natural. Sem argumento, mostra os comandos (para iniciar o projeto é `/fullchico:init`). Com um pedido ("quero barrar o .env", "conecte o Figma", "um agente que revise"), escolhe a skill certa pelo mapa. Só o dono invoca.
 argument-hint: "[pedido em linguagem natural]"
 disable-model-invocation: true
-allowed-tools: Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills *), Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
+allowed-tools: Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/dietrichgebert/ponytail *), Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # FullChico: harness por linguagem natural

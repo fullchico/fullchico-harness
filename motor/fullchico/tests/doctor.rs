@@ -19,7 +19,7 @@ fn empty_project_fails_the_matt_minimum_and_only_recommends_the_rest() {
     assert_eq!(code, 1);
     assert!(!ok(&v, "project.matt-skills"));
     assert_eq!(finding(&v, "project.matt-skills")["level"], "required");
-    assert_eq!(finding(&v, "project.ponytail")["level"], "recommended", "o ponytail é opcional");
+    assert_eq!(finding(&v, "project.ponytail")["level"], "required", "o ponytail vem no mínimo");
     assert_eq!(finding(&v, "project.find-skills")["level"], "recommended");
     assert!(ok(&v, "project.settings"), "settings ausente é legível (vazio)");
     assert!(finding(&v, "project.matt-skills")["fix"].as_str().unwrap().contains("--skill grilling --skill domain-modeling --skill grill-with-docs"));
@@ -33,12 +33,18 @@ fn the_minimum_in_the_project_folder_or_an_enabled_plugin_passes() {
     assert_eq!(code, 1, "só o grilling não basta: falta domain-modeling");
     assert!(!ok(&v, "project.matt-skills"));
     write(&r.join(".claude/skills/domain-modeling/SKILL.md"), "s\n");
+    write(&r.join(".agents/skills/ponytail/SKILL.md"), "s\n");
     let (code, v) = doc(&r, "doc-skills");
     assert_eq!(code, 0);
     assert!(ok(&v, "project.matt-skills"));
     let p = git_repo("doc-plugins");
     write(&p.join(".claude/settings.json"), r#"{"enabledPlugins":{"mattpocock-skills@claude-plugins-official":true}}"#);
     assert!(ok(&doc(&p, "doc-plugins").1, "project.matt-skills"));
+    let half = git_repo("doc-half");
+    write(&half.join(".agents/skills/ponytail/SKILL.md"), "s\n");
+    let v = doc(&half, "doc-half").1;
+    assert!(!ok(&v, "project.skills-both-agents"), "só numa das pastas");
+    assert!(finding(&v, "project.skills-both-agents")["detail"].as_str().unwrap().contains("ponytail"));
     let off = git_repo("doc-off");
     write(&off.join(".claude/settings.json"), r#"{"enabledPlugins":{"mattpocock-skills@claude-plugins-official":false}}"#);
     assert!(!ok(&doc(&off, "doc-off").1, "project.matt-skills"), "plugin desligado não conta");
