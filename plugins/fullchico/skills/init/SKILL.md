@@ -3,7 +3,7 @@ name: init
 description: Inicia o projeto — instala o mínimo do acervo no projeto, analisa, acerta o setup e confere a saúde do harness, para projeto novo ou existente. Só o dono invoca (/fullchico:init).
 argument-hint: "[o que você quer garantir neste projeto]"
 disable-model-invocation: true
-allowed-tools: Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills *), Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
+allowed-tools: Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add mattpocock/skills *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/vercel-labs/skills *), Bash(DISABLE_TELEMETRY=1 npx -y skills@latest add https://github.com/dietrichgebert/ponytail *), Bash(*/bin/fullchico* add *), Bash(*/bin/fullchico* remove *)
 ---
 
 # Iniciar o projeto

@@ -28,11 +28,11 @@ O acervo são as fontes completas do skills.sh. O `/fullchico` instala só o **m
 |---|---|---|
 | `mattpocock/skills` | processo: `grilling` (entrevista), `domain-modeling` (glossário e ADRs), `grill-with-docs` (as duas juntas) | sim, forçado |
 | `vercel-labs/skills` | `find-skills`, para achar outras skills conforme o projeto evolui | sim, forçado |
-| `DietrichGebert/ponytail` | economia de tokens | **opcional**, o doctor oferece |
+| `DietrichGebert/ponytail` | economia de tokens | sim, forçado |
 
 - **rtk** é da máquina (economia de tokens no terminal); o plugin só reescreve comandos por ele.
 - Node 22.20 ou mais novo, para o `npx skills`.
-- O doctor recomenda em duas etapas: processo (as skills do Matt que servem ao projeto) e economia (ponytail).
+- O doctor recomenda mais skills do Matt que servem ao projeto. Tudo é instalado para Claude Code e Codex de uma vez (`.agents/skills/` e links em `.claude/skills/`).
 
 ## Instalar
 
