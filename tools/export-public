@@ -19,7 +19,7 @@ AUTHOR_EMAIL="62688167+fullchico@users.noreply.github.com"
 TERMS="${HARNESS_PRIVATE_TERMS:-$HOME/.config/fullchico-harness/private-terms}"
 
 cd "$SRC" || exit 1
-[ -z "$(git status --porcelain)" ] || { echo "export-public: há alteração sem commit; faça o commit antes." >&2; exit 1; }
+[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "export-public: há alteração sem commit; faça o commit antes." >&2; exit 1; }
 [ -f "$TERMS" ] || { echo "export-public: falta a lista de termos privados em $TERMS." >&2; exit 1; }
 
 mkdir -p "$DEST" && cd "$DEST" || exit 1

@@ -45,7 +45,7 @@ claude plugin install fullchico@fullchico --scope user
 
 O binário `fullchico` não vai no git: o `tools/install` o compila em `plugins/fullchico/bin/`, e o marketplace aponta para essa pasta. Abra uma sessão nova num projeto e rode `/fullchico:init`. Hooks, regras e agentes valem numa sessão nova.
 
-**Não há modo dev.** A skill é texto versionado neste repositório. Se uma skill estiver ruim, rode `/fullchico:f <o que errou>`: ele acha a skill, propõe a menor mudança e edita o texto aqui, com commit. As pastas das skills têm regra de permissão `ask` no nível do usuário, então cada edição pede a permissão do dono na sessão e outra sessão não consegue alterá-las sozinha.
+**Não há modo dev.** A skill é texto versionado neste repositório. Se uma skill estiver ruim, rode `/fullchico:f <o que errou>`: ele acha a skill, propõe a menor mudança e edita o texto aqui, com commit. Para subir o que as skills têm na máquina para o repositório público: `/fullchico:f push <branch>` (exporta limpo, dá push e abre o PR se ainda não houver um aberto com esse nome) e `/fullchico:f push main` (o mesmo, mesclando direto na main). Cada subida pede a autorização do dono pelo prompt de permissão. As pastas das skills têm regra de permissão `ask` no nível do usuário, então cada edição pede a permissão do dono na sessão e outra sessão não consegue alterá-las sozinha.
 
 ## Comandos do motor (`fullchico`)
 

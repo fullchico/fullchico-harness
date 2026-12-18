@@ -26,3 +26,8 @@ Listas: `deny`, `ask`, `allow`. O motor grava no mapa e em `.claude/settings.jso
 
 ## 4. Mostrar ao dono
 As regras por lista, como ficaram em `.claude/settings.json`, e o limite acima. A regra vale numa **sessão nova**. `allow` amplo reduz a proteção: confirme cada uma. Guardrail não é cofre: segredo já lido ou commitado precisa ser trocado.
+
+**Espelho no Codex (automático).** O mesmo `add` já grava o equivalente em `.codex/`, e o motor diz linha a linha o que espelhou e o que não tem equivalente (não esconda esse relato do dono):
+- `deny` de `Read`/`Edit`/`Write` com caminho vira bloqueio de arquivo (`none`) no perfil `fullchico` de `.codex/config.toml`, só na raiz do projeto como no Claude. `ask`/`allow` de arquivo não existem no Codex.
+- `Bash(prefixo*)` vira `prefix_rule` em `.codex/rules/fullchico.rules` (`deny`→`forbidden`, `ask`→`prompt`, `allow`→`allow`). `allow` de comando exato não é espelhado (viraria prefixo, mais largo).
+- Diga ao dono que o Codex só lê o `config.toml` do projeto se **confiar no projeto**, e que um `default_permissions` do time no mesmo arquivo faz o motor recusar o espelho de arquivo.

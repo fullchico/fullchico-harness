@@ -7,7 +7,7 @@ use crate::config::{self, HookDef, HOOK_EVENTS, SETTINGS};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-fn record(d: &HookDef) -> Value {
+pub(super) fn record(d: &HookDef) -> Value {
     let mut r = json!({"id": d.id, "event": d.event});
     if let Some(m) = &d.matcher {
         r["matcher"] = json!(m);
@@ -16,13 +16,13 @@ fn record(d: &HookDef) -> Value {
     r
 }
 
-fn identity(r: &Value) -> (String, Option<String>, String) {
+pub(super) fn identity(r: &Value) -> (String, Option<String>, String) {
     let s = |k: &str| r[k].as_str().map(String::from);
     (s("event").unwrap_or_default(), s("matcher"), s("command").unwrap_or_default())
 }
 
 /// Tira do nativo a entrada que escrevemos (evento, matcher, comando); `false` se não está mais lá.
-fn remove_native(doc: &mut Value, (event, matcher, command): &(String, Option<String>, String)) -> bool {
+pub(super) fn remove_native(doc: &mut Value, (event, matcher, command): &(String, Option<String>, String)) -> bool {
     let Some(i) = config::hook_index(doc, event, matcher.as_deref(), command) else { return false };
     let list = doc["hooks"][event.as_str()].as_array_mut().expect("índice veio de um array");
     list.remove(i);
