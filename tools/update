@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Atualiza esta cópia do harness com o que foi publicado no GitHub (por você ou por outra pessoa).
+# Uso: tools/update --check   só mostra o que há de novo, sem mudar nada
+#      tools/update           puxa (só avanço limpo), recompila o motor e reaplica a proteção (tools/install)
+#      tools/install --update [--check]   o mesmo
+# Recusa se a cópia tem alteração sua sem commit ou se o histórico divergiu do GitHub: nesses casos nada é puxado.
+# Variável de teste: FULLCHICO_SKIP_INSTALL=1 não roda o tools/install depois do pull.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$root"
+check=0; [ "${1:-}" = "--check" ] && check=1
+ver() { sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' plugins/fullchico/.claude-plugin/plugin.json | head -1; }
+
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "update: $root não é um repositório git." >&2; exit 1; }
+branch="$(git branch --show-current)"
+[ -n "$branch" ] || { echo "update: HEAD solto; entre numa branch (normalmente main)." >&2; exit 1; }
+git fetch -q origin
+upstream="origin/$branch"
+git rev-parse -q --verify "$upstream" >/dev/null || { echo "update: não achei $upstream no GitHub." >&2; exit 1; }
+
+behind="$(git rev-list --count "HEAD..$upstream")"
+ahead="$(git rev-list --count "$upstream..HEAD")"
+before="$(ver)"
+
+if [ "$behind" = 0 ]; then
+  echo "✓ já está atualizado (versão $before, $(git rev-parse --short HEAD))$([ "$ahead" != 0 ] && echo "; $ahead commit(s) local(is) ainda não publicado(s)")."
+  exit 0
+fi
+
+echo "há $behind commit(s) novo(s) no GitHub:"
+git --no-pager log --format='  %h %s' "HEAD..$upstream" | cut -c1-150
+if [ "$check" = 1 ]; then
+  echo "(--check: nada foi puxado; rode tools/update para atualizar.)"
+  exit 0
+fi
+
+if [ "$ahead" != 0 ]; then echo "update: o histórico divergiu ($ahead commit(s) só aqui); nada foi puxado. Resolva à mão (git status, git log)." >&2; exit 1; fi
+[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "update: há alteração sem commit nesta cópia; commite ou desfaça antes. Nada foi puxado." >&2; exit 1; }
+
+git merge -q --ff-only "$upstream"
+echo "✓ puxado até $(git rev-parse --short HEAD) (versão $before -> $(ver))"
+if [ "${FULLCHICO_SKIP_INSTALL:-}" = 1 ]; then exit 0; fi
+"$root/tools/install"
+echo
+echo "== atualizado. Abra uma sessão NOVA do Claude Code: gancho, skills e regras novas só valem nela."
