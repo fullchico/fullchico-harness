@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Prepara a máquina numa passada: confere os pré-requisitos, instala o rtk, compila o motor e põe o `fullchico` no PATH.
 # As skills (Matt, find-skills, ponytail) NÃO são da máquina: o /fullchico:doctor as instala em cada projeto (npx skills).
-# Pode rodar de novo: o que já está instalado fica como está. Uso: tools/install   |   tools/install --clean [--dry-run]  (limpa o harness do ambiente)
+# Pode rodar de novo: o que já está instalado fica como está. Uso: tools/install   |   tools/install --clean [--dry-run]  (limpa o harness do ambiente)   |   tools/install --update [--check]  (puxa o que foi publicado)
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 if [ "${1:-}" = "--clean" ]; then exec "$root/tools/clean" "${@:2}"; fi
+if [ "${1:-}" = "--update" ]; then exec "$root/tools/update" "${@:2}"; fi
 step() { printf '\n… %s\n' "$1"; }
 
 step "conferindo os pré-requisitos"
