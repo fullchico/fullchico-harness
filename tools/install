@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Prepara a máquina numa passada: confere os pré-requisitos, instala o rtk, compila o motor e põe o `fullchico` no PATH.
 # As skills (Matt, find-skills, ponytail) NÃO são da máquina: o /fullchico:doctor as instala em cada projeto (npx skills).
-# Pode rodar de novo: o que já está instalado fica como está. Uso: tools/install
+# Pode rodar de novo: o que já está instalado fica como está. Uso: tools/install   |   tools/install --clean [--dry-run]  (limpa o harness do ambiente)
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+if [ "${1:-}" = "--clean" ]; then exec "$root/tools/clean" "${@:2}"; fi
 step() { printf '\n… %s\n' "$1"; }
 
 step "conferindo os pré-requisitos"
@@ -31,5 +32,29 @@ case ":$PATH:" in
   *":$HOME/.local/bin:"*) echo "✓ $HOME/.local/bin/fullchico" ;;
   *) echo "✓ link criado; falta $HOME/.local/bin no PATH: echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc e abra um terminal novo" ;;
 esac
+
+step "protegendo o plugin (regras ask no ~/.claude/settings.json)"
+# Editar o plugin ou subir para o GitHub passa a pedir a permissão do dono em QUALQUER sessão, de qualquer pasta (nível global:
+# uma regra só do projeto não alcança uma sessão aberta em outro lugar). Idempotente: só acrescenta o que falta.
+python3 - "$root" <<'PY'
+import json, os, sys
+root = sys.argv[1]
+home = os.path.expanduser("~")
+rel = lambda p: ("~" + p[len(home):]) if p.startswith(home + "/") else p
+rules = [f"Edit({rel(root)}/{d}/**)" for d in ("plugins/fullchico/skills", "motor", "tools")]
+rules += [f"Edit({rel(root)}/README.md)", "Bash(*tools/f-push*)", "Bash(*export-public*)"]
+f = os.path.join(home, ".claude", "settings.json")
+try:
+    d = json.load(open(f))
+except FileNotFoundError:
+    d = {}
+ask = d.setdefault("permissions", {}).setdefault("ask", [])
+new = [r for r in rules if r not in ask]
+if new:
+    ask.extend(new)
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    json.dump(d, open(f, "w"), indent=2, ensure_ascii=False)
+print(("✓ acrescentei " + str(len(new)) + " regra(s) ask: " + ", ".join(new)) if new else "✓ as regras ask do plugin já estavam lá")
+PY
 
 printf '\n== pronto: em cada projeto, instale o plugin (claude plugin install fullchico@<marketplace> --scope project) e rode  /fullchico  numa sessão nova\n'

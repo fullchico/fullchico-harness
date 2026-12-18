@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Limpa do ambiente do usuário tudo o que é do harness FullChico, para reinstalar do zero a partir de um clone novo.
+# Uso: tools/clean --dry-run   só mostra o que removeria
+#      tools/clean             remove (antes, copia as configurações para ~/.claude/backups/limpeza-fullchico-<data>)
+#      tools/install --clean   o mesmo
+# Remove: o plugin e o marketplace `fullchico` (Claude Code), a pasta ~/.claude/fullchico, o cache do plugin, as regras `ask` de
+# proteção e as chaves `fullchico` do ~/.claude/settings.json, o marketplace do Codex, o link ~/.local/bin/fullchico.
+# NÃO toca: este repositório, o clone público, as skills dos projetos, ~/.config/fullchico-harness/private-terms, nem o
+# `.claude/settings.json` de cada projeto (o script só lista os que ainda ligam o plugin).
+# Variável de teste: FULLCHICO_NO_CLI=1 não chama o `claude` (só edita arquivos).
+set -euo pipefail
+python3 - "$@" <<'PY'
+import datetime, json, os, re, shutil, subprocess, sys
+
+dry = "--dry-run" in sys.argv
+home = os.path.expanduser("~")
+P = lambda *a: os.path.join(home, *a)
+tag = "[dry-run] " if dry else ""
+done = []
+
+def say(msg):
+    print(tag + msg)
+    done.append(msg)
+
+# 0) backup das configurações que vamos editar
+if not dry:
+    b = P(".claude", "backups", "limpeza-fullchico-" + datetime.datetime.now().strftime("%Y%m%d-%H%M"))
+    os.makedirs(b, exist_ok=True)
+    for f in (".claude/settings.json", ".claude/plugins/known_marketplaces.json", ".claude/plugins/installed_plugins.json", ".codex/config.toml"):
+        if os.path.isfile(P(f)):
+            os.makedirs(os.path.dirname(os.path.join(b, f)), exist_ok=True)
+            shutil.copy2(P(f), os.path.join(b, f))
+    print(f"backup em {b}")
+
+# 1) o plugin e o marketplace, pelo próprio Claude Code (ele limpa os registros dele)
+if os.environ.get("FULLCHICO_NO_CLI") != "1" and shutil.which("claude"):
+    for args in (["plugin", "uninstall", "fullchico@fullchico", "--scope", "user"], ["plugin", "marketplace", "remove", "fullchico"]):
+        if dry:
+            say("claude " + " ".join(args))
+        else:
+            r = subprocess.run(["claude", *args], capture_output=True, text=True)
+            lines = (r.stdout + r.stderr).strip().splitlines()
+            say("claude " + " ".join(args) + (" -> " + lines[-1][:90] if lines else ""))
+
+# 2) ~/.claude/settings.json: chaves e regras do harness (o resto fica como está)
+f = P(".claude", "settings.json")
+if os.path.isfile(f):
+    d = json.load(open(f))
+    mine = lambda r: any(t in r for t in ("fullchico-harness", "f-push", "export-public", ".claude/fullchico"))
+    removed = []
+    for k in [k for k in d.get("enabledPlugins", {}) if k.startswith("fullchico@")]:
+        removed.append("enabledPlugins." + k)
+        if not dry: d["enabledPlugins"].pop(k)
+    if "fullchico" in d.get("extraKnownMarketplaces", {}):
+        removed.append("extraKnownMarketplaces.fullchico")
+        if not dry: d["extraKnownMarketplaces"].pop("fullchico")
+    ask = d.get("permissions", {}).get("ask", [])
+    for r in [r for r in ask if mine(r)]:
+        removed.append("permissions.ask: " + r)
+        if not dry: ask.remove(r)
+    for r in removed: say("settings.json: " + r)
+    if removed and not dry:
+        json.dump(d, open(f, "w"), indent=2, ensure_ascii=False)
+
+# 3) Codex: marketplace, plugin e estado de ganchos do fullchico no ~/.codex/config.toml
+f = P(".codex", "config.toml")
+if os.path.isfile(f):
+    keep, skip, dropped = [], False, []
+    for line in open(f).read().split("\n"):
+        if line.lstrip().startswith("["):
+            skip = bool(re.search(r'\[marketplaces\.fullchico\]|\[plugins\."fullchico@|\[hooks\.state\."fullchico@', line))
+            if skip: dropped.append(line.strip())
+        if not skip: keep.append(line)
+    for h in dropped: say("codex config.toml: " + h)
+    if dropped and not dry:
+        open(f, "w").write("\n".join(keep))
+
+# 4) pastas e links (só caminhos exatos; rmtree não segue link)
+for p in (P(".claude", "fullchico"), P(".claude", "plugins", "cache", "fullchico"), P(".codex", "plugins", "cache", "fullchico")):
+    if os.path.lexists(p):
+        say("apaga " + p.replace(home, "~"))
+        if not dry: shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+data = P(".claude", "plugins", "data")
+if os.path.isdir(data):
+    for n in sorted(os.listdir(data)):
+        if n.startswith("fullchico-"):
+            say("apaga ~/.claude/plugins/data/" + n)
+            if not dry: shutil.rmtree(os.path.join(data, n))
+b = P(".local", "bin", "fullchico")
+if os.path.islink(b) and "fullchico" in os.readlink(b):
+    say("remove o link ~/.local/bin/fullchico")
+    if not dry: os.remove(b)
+
+print(("\n" + tag + "nada a limpar: o ambiente já está limpo.") if not done else f"\n{tag}{len(done)} item(ns).")
+
+# 5) o que fica: projetos que ainda ligam o plugin (o script não edita projeto)
+still = []
+www = P("www")
+if os.path.isdir(www):
+    for n in sorted(os.listdir(www)):
+        s = os.path.join(www, n, ".claude", "settings.json")
+        try:
+            if any(k.startswith("fullchico@") for k in json.load(open(s)).get("enabledPlugins", {})): still.append(n)
+        except Exception:
+            pass
+if still:
+    print(f"projetos que ainda ligam o plugin ({len(still)}): " + ", ".join(still) + "\n  -> reinstale o plugin e rode /fullchico:init neles depois da instalação nova.")
+PY
