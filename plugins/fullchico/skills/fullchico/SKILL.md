@@ -25,6 +25,7 @@ Pedido do dono: `$ARGUMENTS`
 | um agente ("revise X", "valide Y") | `agents` | `.claude/agents/` |
 | integrar uma ferramenta ("conecte Figma/Linear/banco") | `mcp` | `.mcp.json` |
 | buscar, instalar ou criar skills | `skills` | `.claude/skills/` e `.agents/skills/` |
+| levar o harness para o Codex ("porte para o Codex", "o que não tem equivalente") | `codex` | `.codex/` e `AGENTS.md` (hooks e guardrails pelo motor) |
 | "o que falta no projeto?", sugestões, sem gravar | `analyze` | nada (relatório) |
 | "essa skill do plugin está ruim", ajustar o próprio plugin | `f` | o texto da skill, no repositório do plugin (pede a permissão do dono) |
 
@@ -33,4 +34,4 @@ Pedido do dono: `$ARGUMENTS`
 2. Leia `${CLAUDE_PLUGIN_ROOT}/skills/<skill>/SKILL.md` e siga-o com o pedido do dono. Não grave pelo contexto: toda peça sai pelo comando `fullchico add` (ou `remove`) daquela skill.
 
 ## Menu (sem texto)
-Não grave nada. Diga ao dono, em uma linha cada: `/fullchico:init` inicia o projeto (novo ou existente), `/fullchico:doctor` confere a saúde e reanalisa quando o projeto sai dos trilhos, `/fullchico <pedido>` cria uma peça (hook, guardrail, agente, MCP, skill), `/fullchico:analyze` só sugere e `/fullchico:f` ajusta o próprio plugin. Pergunte o que ele quer fazer.
+Não grave nada. Diga ao dono, em uma linha cada: `/fullchico:init` inicia o projeto (novo ou existente), `/fullchico:doctor` confere a saúde e reanalisa quando o projeto sai dos trilhos, `/fullchico <pedido>` cria uma peça (hook, guardrail, agente, MCP, skill), `/fullchico:codex` porta o harness para o Codex, `/fullchico:analyze` só sugere e `/fullchico:f` ajusta o próprio plugin. Pergunte o que ele quer fazer.

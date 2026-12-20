@@ -30,15 +30,15 @@ Mostre ao dono o trecho atual e o novo, lado a lado, e **por que** ele corrige o
 Só depois do "sim": edite com a ferramenta de edição (o prompt de permissão é a trava). Prove numa sessão nova ou numa pasta de teste com o mesmo pedido que falhou; se a mudança toca o motor Rust, rode `cargo test` em `motor/fullchico`. Mostre o antes e o depois.
 
 ## 6. Commitar
-`git -C <repositório> add` só dos arquivos mudados e `commit` com uma linha que diz o que a skill passa a fazer. **Não faça push** por conta própria: subir é o `/fullchico:f push`, abaixo. O novo texto vale na próxima sessão (a skill recarrega sozinha, mas a conversa aberta pode ter a antiga).
+**Não faça commit nem push por conta própria**: deixe a alteração na pasta e suba com o `/fullchico:f push`, abaixo, que commita com a identidade anônima do GitHub (o e-mail pessoal nunca vai a público). Diga em uma linha o que a skill passa a fazer: é a mensagem do commit. O novo texto vale na próxima sessão (a skill recarrega sozinha, mas a conversa aberta pode ter a antiga).
 
 ## Subir: `/fullchico:f push <branch>` ou `push main`
-Sobe o que as skills têm **nesta máquina** para o repositório público, pela exportação limpa (sem notas internas, com a conferência de termos privados).
-- `push <branch>`: exporta, dá push na branch e **abre o PR se ainda não houver um aberto com esse nome**; se já houver, a branch só é atualizada. O argumento é o nome da branch.
+Sobe o que há **neste clone** (`~/fullchico-harness`) para o GitHub, com a conferência de termos privados e de autoria.
+- `push <branch>`: dá push na branch e **abre o PR se ainda não houver um aberto com esse nome**; se já houver, a branch só é atualizada. O argumento é o nome da branch.
 - `push main`: o mesmo, numa branch temporária, e **mescla direto na main** (merge commit).
 - Sem nome: pergunte ao dono qual branch, ou se é `main`.
 
-**Antes:** `git -C <repositório> status`; se há mudança sem commit nas skills, faça o commit do passo 6 primeiro (o exportador só leva o que está commitado). Mostre ao dono o que vai subir (`git log origin/main..HEAD` do repositório de trabalho, quando houver) e rode primeiro com `--dry-run`:
-`bash "<repositório>/tools/f-push" <branch|main> --dry-run`
-**Depois, com o "sim" do dono:** `bash "<repositório>/tools/f-push" <branch|main>`. O Claude Code pede a **autorização do dono** nesse comando (regra `ask`): é a trava que impede outra sessão de subir skill sozinha. Nunca contorne: não rode `git push`, `gh pr` nem `export-public` à mão, e não edite o `tools/f-push`. Se a autorização for negada, pare e diga.
+**Antes:** `git -C <repositório> status` para ver o que mudou, e rode primeiro com `--dry-run` (passe a mensagem do commit quando houver alteração sem commit):
+`bash "<repositório>/tools/f-push" <branch|main> "<mensagem>" --dry-run`
+**Depois, com o "sim" do dono:** `bash "<repositório>/tools/f-push" <branch|main> "<mensagem>"`. O Claude Code pede a **autorização do dono** nesse comando (regra `ask`): é a trava que impede outra sessão de subir skill sozinha. Nunca contorne: não rode `git push` nem `gh pr` à mão, e não edite o `tools/f-push`. Se a autorização for negada, pare e diga.
 Mostre o resultado: a URL do PR, ou "mesclado na main". Não suba versão nem crie tag: isso é decisão à parte do dono.

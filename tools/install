@@ -43,7 +43,7 @@ root = sys.argv[1]
 home = os.path.expanduser("~")
 rel = lambda p: ("~" + p[len(home):]) if p.startswith(home + "/") else p
 rules = [f"Edit({rel(root)}/{d}/**)" for d in ("plugins/fullchico/skills", "motor", "tools")]
-rules += [f"Edit({rel(root)}/README.md)", "Bash(*tools/f-push*)", "Bash(*export-public*)"]
+rules += [f"Edit({rel(root)}/README.md)", "Bash(*tools/f-push*)"]
 f = os.path.join(home, ".claude", "settings.json")
 try:
     d = json.load(open(f))

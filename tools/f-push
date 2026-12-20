@@ -1,47 +1,72 @@
 #!/usr/bin/env bash
-# Sobe o que as skills têm nesta máquina para o repositório público, pela exportação limpa.
-# Uso: tools/f-push <branch>          exporta, dá push na branch e abre o PR se ainda não houver um aberto com esse nome
-#      tools/f-push main              exporta, dá push numa branch temporária, abre o PR e mescla direto na main
-#      tools/f-push <branch|main> --dry-run   exporta e mostra o que faria, sem push, PR nem merge
+# Sobe as alterações deste clone para o GitHub por PR: confere termos privados e autoria, dá push, abre o PR e (main) mescla.
+# Uso: tools/f-push <branch> ["mensagem"]   push na branch e abre o PR se ainda não houver um aberto com esse nome
+#      tools/f-push main ["mensagem"]       push numa branch temporária, abre o PR e mescla direto na main
+#      acrescente --dry-run                 só confere e mostra o que faria, sem commit, push, PR nem merge
+# Com alteração ainda sem commit, a "mensagem" é obrigatória: o commit sai com a identidade anônima do GitHub.
+# Commits já feitos aqui só sobem se tiverem essa mesma identidade (nunca o e-mail pessoal).
 # Pede a autorização do dono pelo prompt de permissão (guardrail `ask` em ~/.claude/settings.json).
-# Variáveis: FULLCHICO_PUBLIC_DIR (clone público), FULLCHICO_PUBLIC_REPO (dono/repo no GitHub).
+# Variável: FULLCHICO_PUBLIC_REPO (dono/repo no GitHub).
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd -P)"
-PUB="${FULLCHICO_PUBLIC_DIR:-$HOME/www/fullchico-harness-public}"
 REPO="${FULLCHICO_PUBLIC_REPO:-fullchico/fullchico-harness}"
-arg="${1:-}"; dry=0; [ "${2:-}" = "--dry-run" ] && dry=1
-[ -n "$arg" ] && [ "$arg" != "--dry-run" ] || { sed -n 2,6p "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
-[[ "$arg" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "f-push: nome de branch inválido: $arg" >&2; exit 2; }
-[ -d "$PUB/.git" ] || { echo "f-push: não achei o clone público em $PUB (FULLCHICO_PUBLIC_DIR)." >&2; exit 1; }
+AUTHOR_NAME="FullChico"
+AUTHOR_EMAIL="62688167+fullchico@users.noreply.github.com"
+TERMS="${HARNESS_PRIVATE_TERMS:-$HOME/.config/fullchico-harness/private-terms}"
 
+dry=0; arg=""; msg=""
+for a in "$@"; do
+  case "$a" in --dry-run) dry=1 ;; *) if [ -z "$arg" ]; then arg="$a"; else msg="$a"; fi ;; esac
+done
+[ -n "$arg" ] || { sed -n 2,7p "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[[ "$arg" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "f-push: nome de branch inválido: $arg" >&2; exit 2; }
+cd "$SRC"
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "f-push: $SRC não é um repositório git." >&2; exit 1; }
+[ -f "$TERMS" ] || { echo "f-push: falta a lista de termos privados em $TERMS." >&2; exit 1; }
+
+start="$(git branch --show-current)"
 merge=0; branch="$arg"
 if [ "$arg" = "main" ]; then merge=1; branch="push/$(date +%Y%m%d-%H%M%S)"; fi
 
-msg="$(git -C "$SRC" log -1 --format=%s)"
-cd "$PUB"
 git fetch -q origin
-if git rev-parse -q --verify "origin/$branch" >/dev/null; then git checkout -q -B "$branch" "origin/$branch"; else git checkout -q -B "$branch" origin/main; fi
+dirty="$(git status --porcelain --untracked-files=normal)"
+[ -z "$dirty" ] || [ -n "$msg" ] || { echo "f-push: há alteração sem commit; passe a mensagem do commit como segundo argumento." >&2; exit 1; }
 
-"$SRC/tools/export-public" "$PUB" "$msg" || exit 1
-git rev-parse -q --verify "origin/$branch" >/dev/null && [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$branch")" ] && { echo "f-push: nada novo para subir em $branch."; exit 0; }
-git diff --quiet "origin/main" HEAD && { echo "f-push: o público já está igual ao que há aqui; nada a subir."; exit 0; }
+# Autoria: nada de e-mail pessoal nos commits que vão subir.
+bad="$(git log --format='%h %ae' origin/main..HEAD | grep -v 'noreply.github.com' || true)"
+[ -z "$bad" ] || { echo "f-push: há commit com e-mail que não é o anônimo do GitHub; nada subiu:" >&2; echo "$bad" >&2; exit 1; }
+
+# Termos privados: confere o que subiria (versionado + novo), numa cópia temporária.
+"$SRC/tools/build-fullchico" >/dev/null
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+git ls-files -z --cached --others --exclude-standard | xargs -0 tar -cf - | tar -xf - -C "$tmp"
+"$SRC/plugins/fullchico/bin/fullchico" private-check "$tmp" "$TERMS" || { echo "f-push: termo privado achado; nada subiu." >&2; exit 1; }
 
 if [ "$dry" = 1 ]; then
-  echo "f-push (dry-run): subiria $(git rev-parse --short HEAD) na branch $branch$([ $merge = 1 ] && echo ' e mesclaria na main')."
-  git --no-pager log --oneline "origin/main..HEAD"; exit 0
+  echo "f-push (dry-run): subiria na branch $branch$([ $merge = 1 ] && echo ' e mesclaria na main')."
+  git --no-pager log --oneline "origin/main..HEAD"; [ -z "$dirty" ] || { echo "+ commit novo da alteração atual: $msg"; git status --short; }
+  exit 0
 fi
+
+git checkout -q -B "$branch"
+if [ -n "$dirty" ]; then
+  git add -A
+  git -c user.name="$AUTHOR_NAME" -c user.email="$AUTHOR_EMAIL" -c core.hooksPath=/dev/null commit -q -m "$msg"
+fi
+git diff --quiet "origin/main" HEAD && { echo "f-push: nada novo em relação ao GitHub."; git checkout -q "${start:-main}"; exit 0; }
 
 git push -q -u origin "$branch"
 n="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')"
 if [ -z "$n" ]; then
-  url="$(gh pr create --repo "$REPO" --base main --head "$branch" --title "$msg" --body "Skills do plugin, exportadas pelo /fullchico:f push.")"
+  title="${msg:-$(git log -1 --format=%s)}"
+  url="$(gh pr create --repo "$REPO" --base main --head "$branch" --title "$title" --body "Enviado pelo /fullchico:f push.")"
   n="${url##*/}"; echo "PR aberto: $url"
 else
   echo "PR #$n já estava aberto: a branch $branch foi atualizada."
 fi
 if [ "$merge" = 1 ]; then
   gh pr merge "$n" --repo "$REPO" --merge
-  git checkout -q main && git pull -q --ff-only origin main
+  git checkout -q main && git fetch -q origin && git merge -q --ff-only origin/main
   echo "Mesclado na main (PR #$n)."
 fi
