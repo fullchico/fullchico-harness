@@ -14,6 +14,7 @@ Plugin do Claude Code que **monta o harness do projeto por linguagem natural**: 
 | "um agente que revise o código" | `/fullchico:agents` | `.claude/agents/` |
 | "conecte o Context7 / Playwright / GitHub" | `/fullchico:mcp` | `.mcp.json` |
 | "ache uma skill para X" | `/fullchico:skills` | `.agents/skills/` e `.claude/skills/` |
+| porte para o Codex | `/fullchico:codex` | `.codex/` e `AGENTS.md` |
 | "o que falta no projeto?" | `/fullchico:analyze` | nada (relatório) |
 | "o projeto saiu dos trilhos", conferir a saúde | `/fullchico:doctor` | tudo acima, com o seu sim |
 | "essa skill está ruim" | `/fullchico:f` | o texto da skill, neste repositório |
@@ -56,6 +57,7 @@ O binário `fullchico` não vai no git: o `tools/install` o compila em `plugins/
 | `add hook\|agent\|mcp\|skill <nome>` (JSON no stdin), `add guardrail <deny\|ask\|allow> <regra>` | grava uma peça: mapa, aceite e arquivos nativos num comando; recusa o inválido sem gravar nada |
 | `apply` | materializa o mapa `.claude/fullchico-map.json` |
 | `registry --save` | grava decisões no aceite (o `add` já faz isso) |
+| `codex` | analisa o harness e porta ao Codex o que tem equivalente (agentes, MCP, instruções; hooks e guardrails pelo motor), dizendo o que não tem |
 | `analyze` | stack, sinais e scripts do projeto |
 | `skills context\|list` | contexto do projeto e skills do mapa |
 | `doctor` | confere ponytail, skills do Matt, rtk, hooks e agentes |

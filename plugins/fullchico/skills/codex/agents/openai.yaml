@@ -1,0 +1,5 @@
+interface:
+  display_name: "Mapa Claude Code ↔ Codex"
+  short_description: "Mapeia o harness do Claude Code para o Codex e cria as adaptações aceitas"
+policy:
+  allow_implicit_invocation: false
