@@ -23,13 +23,13 @@ Para cada candidata (no máximo 3), **leia o `SKILL.md` inteiro** (abra o reposi
 
 ## 4. Instalar ou criar
 - **Instalar** (só depois do "sim" àquela skill): `DISABLE_TELEMETRY=1 npx -y skills@latest add <dono/repo> --skill <nome> -a claude-code -a codex -y`. Sem `-g` instala no projeto: grava em `.agents/skills/` (Codex), liga em `.claude/skills/` (Claude) e atualiza o `skills-lock.json`. Confira que `.claude/skills/<nome>/SKILL.md` existe.
-- **Criar** (nada serviu e o dono quer): entrevista curta (qual regra, quando dispara, o que é "feito"), escreva `.claude/skills/<nome>/SKILL.md` com nomes do glossário e caminhos reais, e mostre o arquivo ao dono antes de gravar. Se a skill do Matt `writing-for-agents` estiver instalada, use-a.
+- **Criar** (nada serviu e o dono quer): entrevista curta (qual regra, quando dispara, o que é "feito"), com nomes do glossário e caminhos reais do projeto. **Quem escreve:** se a skill `skill-creator` estiver disponível (ferramenta Skill; apareça na lista de skills da sessão), **chame-a** com o resultado da entrevista e deixe-a preparar o rascunho, testar e afinar a `description`; diga ao dono que a usou. Se **não estiver**, **peça ao dono para instalar**: `DISABLE_TELEMETRY=1 npx -y skills@latest add anthropics/skills --skill skill-creator -a claude-code -a codex -y` (fonte conferida no skills.sh; leia o `SKILL.md` dela antes, como em qualquer skill de terceiros) e só então chame-a. Se o dono recusar, ou no Codex sem ela, escreva você mesmo; se a skill do Matt `writing-for-agents` estiver instalada, use-a. Mostre o rascunho ao dono. Registre a skill pelo maker com o corpo em `instructions`. O motor gera os dois formatos e configura a invocação explícita em cada cliente.
 
 ## 5. Registrar
 ```bash
 echo '{"source":"skills.sh:<dono/repo@skill>","description":"<uma linha>"}' | "${CLAUDE_PLUGIN_ROOT}/bin/fullchico" add skill <nome>
 ```
-`source` é `"local"` para skill criada. Rode como comando simples.
+Para uma skill nova, passe `{"source":"local","description":"<uma linha>","instructions":"<corpo Markdown>"}` ao mesmo comando. Confira os dois `SKILL.md` gerados. Rode como comando simples.
 
 ## Limites
 - `npx` precisa de Node 22.20 ou mais novo e de rede; sem eles, diga e siga só com a criação.

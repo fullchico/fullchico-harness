@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::io::Read;
 use std::path::Path;
 
-const USAGE: &str = "uso: fullchico add hook|agent|mcp|skill <nome>  (JSON no stdin)\n     fullchico add guardrail <deny|ask|allow> <regra>";
+const USAGE: &str = "uso: fullchico add hook|agent|mcp|skill|handoff <nome>  (JSON no stdin)\n     fullchico add guardrail <deny|ask|allow> <regra>";
 
 pub fn run(root: &Path, args: &[String]) -> i32 {
     let (kind, id, put): (&str, String, Box<dyn Fn(&mut Value)>) = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -25,16 +25,28 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
                 }),
             )
         }
-        [k @ ("hook" | "agent" | "mcp" | "skill"), name] => {
+        [k @ ("hook" | "agent" | "mcp" | "skill" | "handoff"), name] => {
             let mut text = String::new();
             let _ = std::io::stdin().read_to_string(&mut text);
-            let content: Value = match serde_json::from_str(&text) {
+            let mut content: Value = match serde_json::from_str(&text) {
                 Ok(v) => v,
                 Err(e) => {
                     eprintln!("JSON inválido no stdin: {e}");
                     return 2;
                 }
             };
+            if k == "handoff" {
+                let Some(object) = content.as_object_mut() else {
+                    eprintln!("handoff exige um objeto JSON");
+                    return 2;
+                };
+                let Some(agent) = object.remove("agent") else {
+                    eprintln!("handoff exige o campo agent");
+                    return 2;
+                };
+                object.insert("source".into(), json!("local"));
+                object.insert("handoff".into(), agent);
+            }
             let kind = match k {
                 "hook" => "hooks",
                 "agent" => "agents",

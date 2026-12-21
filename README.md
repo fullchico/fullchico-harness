@@ -1,6 +1,6 @@
 # FullChico
 
-Plugin do Claude Code que **monta o harness do projeto por linguagem natural**: hooks, guardrails, agentes, MCP e skills, gravados de forma nativa em `.claude/` e `.mcp.json`. Depois de gravados, valem sem o plugin.
+Harness para Claude Code e Codex que **monta o harness do projeto por linguagem natural**: hooks, guardrails, agentes, MCP e skills, gravados no formato nativo de cada cliente. Depois de gravados, valem sem o plugin.
 
 ## Como funciona
 
@@ -50,14 +50,51 @@ O binário `fullchico` não vai no git: o `tools/install` o compila em `plugins/
 
 **Autoproteção.** O plugin leva um gancho (`hooks/hooks.json`, evento `PreToolUse`) que **pergunta ao dono** sempre que uma ferramenta de edição, ou um comando de terminal que escreve ou apaga, mexe em arquivo do próprio plugin (`plugins/`, `motor/`, `tools/` e este `README`). Vale em toda sessão em que o plugin está ligado, em qualquer pasta, e vem junto com a instalação do plugin, sem escrever no `settings.json` do usuário. No terminal é heurística: um script que abre o arquivo por dentro não é visto. As pastas das skills têm regra de permissão `ask` no nível do usuário, então cada edição pede a permissão do dono na sessão e outra sessão não consegue alterá-las sozinha.
 
+## Instalar no Codex
+
+Com Git, Cargo e Codex CLI no PATH, rode `tools/install --codex`. O instalador coloca o motor em `~/.local/bin` e a skill em `~/.agents/skills/fullchico-codex`. Inclua `~/.local/bin` no PATH se necessário. Abra uma sessão nova do Codex no projeto e invoque `$fullchico-codex`. Para validar a instalação em um local isolado, passe um diretório como segundo argumento.
+
+### Um contrato para os dois clientes
+
+O maker Rust usa o mapa existente em `.claude/fullchico-map.json` como fonte das peças e registra o aceite no Git local. Mesmo em projetos que usam só o Codex, é ali que as definições ficam. Os arquivos gerados podem ser versionados e carregados sem o motor. Rode os exemplos em um repositório Git.
+
+| Peça | Claude Code | Codex |
+|---|---|---|
+| Agente | `.claude/agents/*.md` | `.codex/agents/*.toml` |
+| MCP | `.mcp.json` | `.codex/config.toml` |
+| Skill local criada pelo maker | `.claude/skills/` | `.agents/skills/` |
+| Handoff | Skill invocável que encaminha ao agente | Skill invocável que delega ao subagente |
+| Hook | `.claude/settings.json` | `.codex/hooks.json` quando compatível |
+| Guardrail | `.claude/settings.json` | `.codex/rules/fullchico.rules` ou perfil de permissões em `.codex/config.toml` quando compatível |
+
+```bash
+fullchico add agent revisor <<'JSON'
+{"description":"Revisa mudanças","instructions":"Revise o diff e informe regressões, com os arquivos afetados."}
+JSON
+fullchico add handoff revisar <<'JSON'
+{"agent":"revisor","description":"Encaminha a revisão do diff ao revisor"}
+JSON
+fullchico add skill validar <<'JSON'
+{"source":"local","description":"Valida as mudanças do projeto","instructions":"Rode a suíte do projeto e relate as falhas."}
+JSON
+fullchico add mcp openai-docs <<'JSON'
+{"type":"http","url":"https://developers.openai.com/mcp"}
+JSON
+fullchico add guardrail ask 'Bash(git push *)'
+```
+
+Em um projeto existente, use `fullchico codex` para inventariar e `fullchico codex --apply` para portar. O importador preserva destinos já configurados e aponta os imports de instruções, recursos de skills e configurações do Claude que exigem revisão. Para um hook ou guardrail manual do Claude virar parte do maker, declare-o no mapa usando `fullchico add`. Para adaptar hooks, use `codex.command` e `codex.matcher`. O campo `codex.model` permite escolher o modelo do subagente no Codex. A lista de ferramentas e o modelo definidos para Claude permanecem específicos daquele cliente. Credenciais MCP são referenciadas por variável de ambiente.
+
+O Codex precisa confiar no projeto para carregar `.codex/`. Revise os hooks em `/hooks` e confira os MCPs na sessão do projeto. Regras de comando do Codex trabalham por prefixo e têm escopo diferente das permissões de ferramentas do Claude.
+
 ## Comandos do motor (`fullchico`)
 
 | Comando | O que faz |
 |---|---|
-| `add hook\|agent\|mcp\|skill <nome>` (JSON no stdin), `add guardrail <deny\|ask\|allow> <regra>` | grava uma peça: mapa, aceite e arquivos nativos num comando; recusa o inválido sem gravar nada |
+| `add hook\|agent\|mcp\|skill\|handoff <nome>` (JSON no stdin), `add guardrail <deny\|ask\|allow> <regra>` | grava uma peça: mapa, aceite e arquivos nativos num comando; recusa o inválido sem gravar nada |
 | `apply` | materializa o mapa `.claude/fullchico-map.json` |
 | `registry --save` | grava decisões no aceite (o `add` já faz isso) |
-| `codex` | analisa o harness e porta ao Codex o que tem equivalente (agentes, MCP, instruções; hooks e guardrails pelo motor), dizendo o que não tem |
+| `codex [--apply]` | inventaria os arquivos do Claude. Com `--apply`, materializa o mapa aceito e importa agentes, MCP, skills locais e instruções compatíveis |
 | `analyze` | stack, sinais e scripts do projeto |
 | `skills context\|list` | contexto do projeto e skills do mapa |
 | `doctor` | confere ponytail, skills do Matt, rtk, hooks e agentes |

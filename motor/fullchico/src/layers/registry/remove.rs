@@ -6,13 +6,13 @@ use crate::config;
 use serde_json::json;
 use std::path::Path;
 
-const USAGE: &str = "uso: fullchico remove hook|agent|mcp|skill <nome>\n     fullchico remove guardrail <deny|ask|allow> <regra>";
+const USAGE: &str = "uso: fullchico remove hook|agent|mcp|skill|handoff <nome>\n     fullchico remove guardrail <deny|ask|allow> <regra>";
 
 pub fn run(root: &Path, args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let (kind, name, guard): (&str, String, Option<(String, String)>) = match words[..] {
         ["guardrail", list, rule] => ("guardrails", format!("{list}:{rule}"), Some((list.to_string(), rule.to_string()))),
-        [k @ ("hook" | "agent" | "mcp" | "skill"), name] => (
+        [k @ ("hook" | "agent" | "mcp" | "skill" | "handoff"), name] => (
             match k {
                 "hook" => "hooks",
                 "agent" => "agents",
@@ -34,6 +34,15 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
             return 1;
         }
     };
+    if kind == "agents" {
+        let handoffs = doc["skills"].as_object().into_iter().flatten()
+            .filter(|(_, definition)| definition["handoff"] == name.as_str())
+            .map(|(skill, _)| skill.as_str()).collect::<Vec<_>>();
+        if !handoffs.is_empty() {
+            eprintln!("{name}: remova ou atualize os handoffs que usam o agente: {}", handoffs.join(", "));
+            return 1;
+        }
+    }
     let found = match &guard {
         Some((list, rule)) => doc["guardrails"][list].as_array_mut().is_some_and(|l| {
             let n = l.len();
@@ -69,6 +78,18 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
             },
             Ok(_) => println!("{name}: o arquivo em .claude/agents/ não é gerado pelo motor; não toquei"),
             Err(_) => {}
+        }
+    }
+    if kind == "agents" {
+        if let Err(err) = super::codex_contracts::remove_agent(root, &name) {
+            eprintln!("{err}");
+            return 1;
+        }
+    }
+    if kind == "skills" {
+        if let Err(err) = super::skills::remove_generated(root, &name) {
+            eprintln!("{err}");
+            return 1;
         }
     }
     apply::run(root)

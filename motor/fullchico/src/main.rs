@@ -30,6 +30,7 @@ fn main() {
         Some("add") => std::process::exit(registry::run_add(&args[2..])),
         Some("remove") => std::process::exit(registry::run_remove(&args[2..])),
         Some("apply") => std::process::exit(registry::run_apply(&args[2..])),
+        Some("codex") => std::process::exit(registry::run_codex(&args[2..])),
         Some("hook") => run_hook(args.get(2).map(String::as_str).unwrap_or("")),
         None | Some("help" | "--help" | "-h") => {
             let _ = write!(std::io::stdout(), "{HELP}");
@@ -44,8 +45,9 @@ fn main() {
 const HELP: &str = "fullchico — instalador e maker do FullChico Harness
 
 Subcomandos:
+  codex     inventaria o Claude, importa com --apply e instala a skill com install <pasta>
   registry  grava o aceite do dono (`registry --save`, JSON no stdin)
-  add       grava uma peça (hook, guardrail, agent, mcp, skill): mapa, aceite e arquivos nativos num comando
+  add       grava uma peça (hook, guardrail, agent, mcp, skill, handoff): mapa, aceite e arquivos nativos num comando
   remove    tira uma peça do mapa e dos arquivos nativos que o motor escreveu
   apply     materializa o mapa (.claude/fullchico-map.json) em agentes, ganchos, guardrails, MCP e skills nativos
   skills    contexto do projeto para buscar skills e lista das skills do mapa

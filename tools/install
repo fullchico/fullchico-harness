@@ -6,6 +6,38 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 if [ "${1:-}" = "--clean" ]; then exec "$root/tools/clean" "${@:2}"; fi
 if [ "${1:-}" = "--update" ]; then exec "$root/tools/update" "${@:2}"; fi
+if [ "${1:-}" = "--codex" ]; then
+  shift
+  if [ "$#" -gt 1 ]; then
+    echo "uso: tools/install --codex [diretório de instalação]" >&2
+    exit 2
+  fi
+  for program in codex git cargo; do
+    command -v "$program" >/dev/null || { echo "instale $program e rode tools/install --codex novamente" >&2; exit 1; }
+  done
+  "$root/tools/build-fullchico"
+  engine="$root/plugins/fullchico/bin/fullchico"
+  if [ "$#" -eq 1 ]; then
+    bin_dir="$1/bin"
+    skills_dir="$1/.agents/skills"
+  else
+    bin_dir="$HOME/.local/bin"
+    skills_dir="$HOME/.agents/skills"
+  fi
+  mkdir -p "$bin_dir"
+  if [ -e "$bin_dir/fullchico" ] && [ ! -L "$bin_dir/fullchico" ] && ! cmp -s "$engine" "$bin_dir/fullchico"; then
+    echo "$bin_dir/fullchico já existe" >&2
+    exit 1
+  fi
+  if [ -L "$bin_dir/fullchico" ] && [ "$(readlink "$bin_dir/fullchico")" != "$engine" ]; then
+    echo "$bin_dir/fullchico aponta para outra instalação" >&2
+    exit 1
+  fi
+  ln -sf "$engine" "$bin_dir/fullchico"
+  "$engine" codex install "$skills_dir"
+  printf 'Motor em %s. Inclua essa pasta no PATH e abra uma sessão nova do Codex.\n' "$bin_dir"
+  exit 0
+fi
 step() { printf '\n… %s\n' "$1"; }
 
 step "conferindo os pré-requisitos"

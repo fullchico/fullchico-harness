@@ -38,7 +38,8 @@ pub fn run(root: &Path) -> i32 {
         shown += show(applied.report, &mut code);
     }
     // espelha no Codex o que o Claude acabou de receber (o `owned` novo já está em `doc`)
-    shown += show(super::super::codex::sync(root, &mut doc), &mut code);
+    shown += show(super::super::codex::sync(root, &mut doc, &accepted), &mut code);
+    shown += show(super::super::codex_contracts::sync_mcp(root, &mut doc), &mut code);
     if shown == 0 {
         println!("nada a aplicar: o mapa ({}) não declara agents, hooks, guardrails nem mcp.", config::FILE);
     }

@@ -41,12 +41,9 @@ Todo o `.codex/` só é lido se o dono **confiar no projeto** no Codex.
 **No Claude:** termine o mapa dizendo o que o Codex vai criar (cada arquivo que nasce e o que se perde), pergunte se o dono quer deixar a skill no projeto para o Codex achar e encerre com o convite a invocar `$codex` no Codex. **No Codex:** termine o mapa pedindo a decisão: **"Crio estas adaptações?"**, listando cada uma (arquivo que nasce e o que se perde). Pelo Claude, use a skill `grilling` do Matt (`AskUserQuestion`, a recomendada primeiro); no Codex ou sem ferramenta de pergunta, texto numerado, cada pergunta com a resposta recomendada. O recomendado é portar o que tem equivalente e **não** inventar o que não tem. Pergunte à parte o que só o dono sabe: o modelo do Codex de cada agente, a política de aprovação/sandbox, o destino dos gates com `ask`, e qual lado vale quando há divergência.
 
 ## 4. Adaptar (só o aceito)
-- **Hooks e guardrails:** se o projeto usa o motor fullchico (`.claude/fullchico-map.json`), rode `fullchico apply`: ele espelha e diz o que não espelhou. Sem o motor, escreva `.codex/hooks.json` e `.codex/rules/*.rules` à mão, segundo o mapa acima.
-- **Agentes:** um `.codex/agents/<nome>.toml` por agente; `developer_instructions` recebe o corpo do `.md` (string de várias linhas `'''`). Não apague o original.
-- **MCP:** bloco `# >>> codex-mcp` … `# <<< codex-mcp` em `.codex/config.toml`, sem repetir `[mcp_servers.<n>]` que já exista (se existir, mostre e pergunte).
-- **Instruções e skills próprias:** `AGENTS.md` (conteúdo dos imports embutido, sem duplicar o que já está) e `.agents/skills/<nome>/` (link ou cópia); para "só o dono invoca", `agents/openai.yaml` com `policy.allow_implicit_invocation: false`.
-- Se o sandbox do Codex barrar a escrita em `.codex/` (modo não interativo), prepare tudo em `codex-port/` com a mesma estrutura, prove o que der e entregue o comando de cópia: nunca diga "criado" para o que ficou só preparado.
-- Não faça commit: o dono versiona.
+- Rode `fullchico codex` para inventariar. Com autorização para portar o que é compatível, rode `fullchico codex --apply`. O motor materializa o mapa aceito e importa agentes, MCP, skills locais e instruções compatíveis. Revise as entradas manuais que o inventário apontar.
+- Cadastre peças novas com `fullchico add`. Para skills locais, passe `source: "local"`, `description` e `instructions` pelo stdin. Para handoffs, use `fullchico add handoff` com `agent` e `description`.
+- Se a escrita dos arquivos de projeto for bloqueada, informe os caminhos ainda pendentes e a saída do motor.
 
 ## 5. Provar (com a saída)
 Cada `.toml` abre (`python3 -c "import tomllib,sys;tomllib.load(open(sys.argv[1],'rb'))" <arquivo>`); `codex mcp list` mostra os servidores; `codex execpolicy check --pretty --rules <arquivo> -- <comando>` mostra a decisão de um comando proibido e de um liberado; `diff <(ls .claude/skills) <(ls .agents/skills)` não acusa skill faltando. O que não pôde rodar (projeto não confiável, sem o binário `codex`) é **"não provado"**, nunca "portado".

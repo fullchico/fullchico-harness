@@ -6,6 +6,8 @@ use std::path::PathBuf;
 mod add;
 mod agents;
 mod codex;
+mod codex_contracts;
+mod codex_setup;
 pub(crate) mod core;
 mod guardrails;
 mod hooks;
@@ -41,4 +43,8 @@ pub fn run_add(args: &[String]) -> i32 {
 /// `fullchico remove <peça>`; devolve o código de saída.
 pub fn run_remove(args: &[String]) -> i32 {
     remove::run(&project_root(), args)
+}
+
+pub fn run_codex(args: &[String]) -> i32 {
+    codex_setup::run(&project_root(), args)
 }
