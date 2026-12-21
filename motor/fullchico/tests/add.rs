@@ -125,3 +125,42 @@ fn worst_removing_what_is_not_there_or_bad_input_fails() {
     assert!(out.contains("não está no mapa"), "{out}");
     assert_eq!(remove(&r, &["coisa"]).0, 2);
 }
+
+#[test]
+fn maker_shares_native_contracts_and_removes_owned_outputs() {
+    let r = git_repo("maker-dual");
+    write(&r.join(".codex/config.toml"), "# config do time\n[mcp_servers.team]\ncommand = \"team\"\n");
+    for (kind, name, input) in [
+        ("agent", "revisor", r#"{"description":"Revisa","instructions":"Confira o diff.","model":"sonnet","codex":{"model":"gpt-test"}}"#),
+        ("mcp", "docs", r#"{"type":"http","url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${DOCS_TOKEN}"}}"#),
+        ("skill", "validar", r#"{"source":"local","description":"Validação","instructions":"Rode os testes."}"#),
+        ("handoff", "revisar", r#"{"description":"Encaminha revisão","agent":"revisor"}"#),
+    ] {
+        let (code, out) = add(&r, &[kind, name], input);
+        assert_eq!(code, 0, "{out}");
+    }
+    let config = r.join(".codex/config.toml");
+    let model = fs::read_to_string(r.join(".codex/agents/revisor.toml")).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    assert_eq!(model["model"].as_str(), Some("gpt-test"));
+    assert!(fs::read_to_string(r.join(".claude/agents/revisor.md")).unwrap().contains("model: sonnet"));
+    let before = fs::read_to_string(&config).unwrap();
+    let parsed = before.parse::<toml_edit::DocumentMut>().unwrap();
+    assert_eq!(parsed["mcp_servers"]["docs"]["bearer_token_env_var"].as_str(), Some("DOCS_TOKEN"));
+    assert_eq!(parsed["mcp_servers"]["team"]["command"].as_str(), Some("team"));
+    assert_eq!(reg_cmd(&r, "apply", &[]).0, 0);
+    assert_eq!(fs::read_to_string(&config).unwrap(), before);
+    for dir in [".claude/skills", ".agents/skills"] {
+        let handoff = fs::read_to_string(r.join(dir).join("revisar/SKILL.md")).unwrap();
+        assert!(handoff.contains("Delegue ao agente `revisor`"));
+        assert!(r.join(dir).join("validar/SKILL.md").is_file());
+    }
+    for (kind, name) in [("handoff", "revisar"), ("agent", "revisor"), ("mcp", "docs")] {
+        let (code, out) = remove(&r, &[kind, name]);
+        assert_eq!(code, 0, "{out}");
+    }
+    assert!(!r.join(".codex/agents/revisor.toml").exists());
+    assert!(!r.join(".agents/skills/revisar/SKILL.md").exists());
+    let after = fs::read_to_string(config).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    assert!(after["mcp_servers"].get("docs").is_none());
+    assert_eq!(after["mcp_servers"]["team"]["command"].as_str(), Some("team"));
+}

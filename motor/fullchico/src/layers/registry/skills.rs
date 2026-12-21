@@ -5,6 +5,8 @@ use super::core::acceptance::{self, Accepted, Verdict};
 use super::core::{map, Applied, Item, Submodule};
 use crate::base::skills::{find_skills, frontmatter};
 use crate::config;
+use crate::base::json::write_text_atomic;
+use std::fs;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -14,6 +16,68 @@ const PREFIX: &str = "skills.sh:";
 
 fn skill_file(root: &Path, name: &str) -> std::path::PathBuf {
     root.join(format!(".claude/skills/{name}/SKILL.md"))
+}
+
+const MARK: &str = "<!-- Skill gerada pelo FullChico -->";
+const POLICY: &str = "policy:\n  allow_implicit_invocation: false\n";
+
+fn generated(def: &Value) -> bool {
+    def.get("instructions").is_some() || def.get("handoff").is_some()
+}
+
+fn skill_file_needs_write(file: &Path, text: &str, marker: &str) -> Result<bool, String> {
+    match fs::read_to_string(file) {
+        Ok(existing) if existing == text => Ok(false),
+        Ok(existing) if existing.contains(marker) => Ok(true),
+        Ok(_) => Err(format!("{} já existe e pertence ao projeto", file.display())),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(err) => Err(format!("{}: {err}", file.display())),
+    }
+}
+
+pub(super) fn remove_generated(root: &Path, name: &str) -> Result<(), String> {
+    if !config::valid_agent_name(name) {
+        return Err("nome de skill inválido".into());
+    }
+    for (relative, marker) in [
+        (format!(".agents/skills/{name}/agents/openai.yaml"), "# Gerado pelo FullChico"),
+        (format!(".agents/skills/{name}/SKILL.md"), MARK),
+        (format!(".claude/skills/{name}/SKILL.md"), MARK),
+    ] {
+        let file = root.join(relative);
+        if fs::read_to_string(&file).is_ok_and(|text| text.contains(marker)) {
+            fs::remove_file(&file).map_err(|err| format!("{}: {err}", file.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn render(root: &Path, name: &str, def: &Value) -> Result<String, String> {
+    let description = def["description"].as_str().unwrap_or_default();
+    let mut body = def["instructions"].as_str().unwrap_or_default().trim().to_string();
+    if let Some(target) = def["handoff"].as_str() {
+        body.push_str(&format!("\n\nDelegue ao agente `{target}`. Envie o objetivo, o contexto relevante, as restrições e o resultado esperado. Aguarde o retorno e reúna as verificações e pendências na resposta ao usuário."));
+    }
+    let header = format!("---\nname: {}\ndescription: {}\n", json!(name), json!(description));
+    let claude = root.join(format!(".claude/skills/{name}/SKILL.md"));
+    let codex = root.join(format!(".agents/skills/{name}/SKILL.md"));
+    let policy = codex.with_file_name("agents").join("openai.yaml");
+    let policy_marker = "# Gerado pelo FullChico";
+    let files = [
+        (policy, format!("{policy_marker}\n{POLICY}"), policy_marker),
+        (codex, format!("{header}---\n\n{body}\n\n{MARK}\n"), MARK),
+        (claude, format!("{header}disable-model-invocation: true\n---\n\n{body}\n\n{MARK}\n"), MARK),
+    ];
+    let mut writes = Vec::new();
+    for (file, text, marker) in files {
+        if skill_file_needs_write(&file, &text, marker)? {
+            writes.push((file, text));
+        }
+    }
+    for (file, text) in writes {
+        write_text_atomic(&file, &text)?;
+    }
+    Ok(format!("{name}: skill em .claude/skills e .agents/skills"))
 }
 
 /// `dono/repo@skill` de uma fonte `skills.sh:...`; `None` se a fonte não é desse tipo ou o formato está errado.
@@ -39,7 +103,7 @@ fn frontmatter_problem(root: &Path, name: &str) -> Option<String> {
 }
 
 fn install_hint(source_ref: &str) -> String {
-    format!("instale com `npx skills add {source_ref} -a claude-code -y` (sem `-g` instala no projeto, em .claude/skills/) e rode `fullchico apply` de novo")
+    format!("instale com `npx skills add {source_ref} -a claude-code -a codex -y` (sem `-g` instala no projeto para os dois clientes) e rode `fullchico apply` de novo")
 }
 
 impl Submodule for Skills {
@@ -66,6 +130,22 @@ impl Submodule for Skills {
         if def["description"].as_str().is_none_or(|d| d.trim().is_empty()) {
             return Err(format!("{name}: sem `description` no mapa"));
         }
+        if generated(def) {
+            if def["source"] != "local" || !name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+                return Err("skill gerada exige source local e nome em minúsculas, números e hífens".into());
+            }
+            if let Some(target) = def.get("handoff") {
+                let target = target.as_str().ok_or("handoff deve nomear um agente do mapa")?;
+                if !config::valid_agent_name(target) || map["agents"][target].is_null()
+                    || accepted_agent(root, map, target) != Verdict::Ok {
+                    return Err(format!("{name}: o handoff exige um agente aceito no mapa: {target}"));
+                }
+            }
+            if def.get("instructions").is_some_and(|v| v.as_str().is_none_or(|v| v.trim().is_empty())) {
+                return Err("instructions deve conter o texto da skill".into());
+            }
+            return Ok(());
+        }
         match def["source"].as_str() {
             Some("local") => frontmatter_problem(root, name).map_or(Ok(()), |why| Err(format!("{name}: {why}"))),
             Some(s) if s.starts_with(PREFIX) => {
@@ -87,6 +167,10 @@ impl Submodule for Skills {
             if let Some(why) = accepted.check(&id, &self.content_of(map, &name)).warning(&id) {
                 unaccepted += 1;
                 report.push(Ok(why));
+                continue;
+            }
+            if generated(&map["skills"][&name]) {
+                report.push(self.validate(root, map, &name).and_then(|()| render(root, &name, &map["skills"][&name])));
                 continue;
             }
             report.push(self.validate(root, map, &name).and_then(|()| match frontmatter_problem(root, &name) {
@@ -114,13 +198,17 @@ impl Submodule for Skills {
                 out.push(item);
             } else if let Some(why) = frontmatter_problem(root, name) {
                 let r = map["skills"][name]["source"].as_str().and_then(skills_sh_ref).unwrap_or_default();
-                let fix = if r.is_empty() { "Crie o SKILL.md.".to_string() } else { format!("Rode `npx skills add {r} -a claude-code -y`.") };
+                let fix = if r.is_empty() { "Crie o SKILL.md.".to_string() } else { format!("Rode `npx skills add {r} -a claude-code -a codex -y`.") };
                 out.push(json!({"id": format!("project.skill.{name}.missing"), "level": "recommended", "ok": false,
                     "title": format!("{title} aceita, mas não está instalada"), "detail": why, "fix": fix}));
             }
         }
         out
     }
+}
+
+fn accepted_agent(root: &Path, map: &Value, name: &str) -> Verdict {
+    acceptance::load(root).check(&format!("agents.{name}"), &map["agents"][name])
 }
 
 fn config_map(root: &Path) -> Value {

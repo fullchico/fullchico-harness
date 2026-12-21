@@ -153,7 +153,16 @@ impl Submodule for Agents {
         for def in &config::agents(root) {
             let id = format!("agents.{}", def.name);
             match accepted.check(&id, &content_of(map, &id)).warning(&id) {
-                None => report.push(apply_one(root, map, def)),
+                None => match apply_one(root, map, def) {
+                    Ok(message) => {
+                        report.push(Ok(message));
+                        if def.tools.is_some() || def.model.is_some() || !def.skills.is_empty() {
+                            report.push(Ok(format!("{}: tools, model e skills do Claude não são copiados como restrições do Codex; use codex.model para o modelo", def.name)));
+                        }
+                        report.push(super::codex_contracts::agent(root, &def.name, &def.description, &def.instructions, map["agents"][&def.name]["codex"]["model"].as_str()));
+                    }
+                    Err(err) => report.push(Err(err)),
+                },
                 Some(why) => {
                     unaccepted += 1;
                     report.push(Ok(why));

@@ -26,6 +26,7 @@ Pedido do dono: `$ARGUMENTS`
 | integrar uma ferramenta ("conecte Figma/Linear/banco") | `mcp` | `.mcp.json` |
 | buscar, instalar ou criar skills | `skills` | `.claude/skills/` e `.agents/skills/` |
 | levar o harness para o Codex ("porte para o Codex", "o que não tem equivalente") | `codex` | `.codex/` e `AGENTS.md` (hooks e guardrails pelo motor) |
+| "porte para o Codex" | `codex` | `.codex/`, `.agents/skills/` e `AGENTS.md` |
 | "o que falta no projeto?", sugestões, sem gravar | `analyze` | nada (relatório) |
 | "essa skill do plugin está ruim", ajustar o próprio plugin | `f` | o texto da skill, no repositório do plugin (pede a permissão do dono) |
 

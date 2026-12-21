@@ -2,7 +2,7 @@
 //! `owned.permissions`) vira o equivalente em `.codex/`: ganchos em `hooks.json`, bloqueio de arquivo em `config.toml`
 //! (perfil `fullchico`, caminho = "none") e regras de comando em `rules/fullchico.rules`. Só espelha o que o Claude recebeu,
 //! então respeita o aceite do dono. O que não tem equivalente no Codex é dito, nunca fingido.
-use super::core::{map::set_owned, Report};
+use super::core::{acceptance::{Accepted, Verdict}, map::set_owned, Report};
 use super::hooks::{identity, record, remove_native};
 use crate::base::json::{load_strict, write_atomic, write_text_atomic};
 use crate::config::{self, HookDef};
@@ -37,20 +37,37 @@ fn to_codex_matcher(matcher: &str) -> String {
 }
 
 /// Espelha tudo. Chamado no fim do `apply`, com o mapa em memória (já com o `owned` novo do Claude).
-pub fn sync(root: &Path, map: &mut Value) -> Report {
-    let mut out = sync_hooks(root, map);
+pub fn sync(root: &Path, map: &mut Value, accepted: &Accepted) -> Report {
+    let mut out = sync_hooks(root, map, accepted);
     out.extend(sync_guardrails(root, map));
     out
 }
 
-fn sync_hooks(root: &Path, map: &mut Value) -> Report {
+fn sync_hooks(root: &Path, map: &mut Value, accepted: &Accepted) -> Report {
     let claude_owned: Vec<Value> = map["owned"]["hooks"].as_array().cloned().unwrap_or_default();
     let prev: Vec<Value> = map["owned"]["codex_hooks"].as_array().cloned().unwrap_or_default();
     let mut out: Report = vec![];
     let mut desired: Vec<HookDef> = vec![];
+    let mut held = Vec::new();
+    let definitions = config::hooks(root);
     for r in &claude_owned {
         let id = r["id"].as_str().unwrap_or_default();
-        let Some(mut d) = config::hooks(root).into_iter().find(|d| d.id == id) else { continue };
+        if accepted.check(&format!("hooks.{id}"), &map["hooks"][id]) != Verdict::Ok {
+            held.push(id);
+            continue;
+        }
+        let Some(mut d) = definitions.iter().find(|d| d.id == id).cloned() else { continue };
+        let override_config = &map["hooks"][id]["codex"];
+        if let Some(command) = override_config["command"].as_str() {
+            d.command = command.into();
+        }
+        if let Some(matcher) = override_config["matcher"].as_str() {
+            d.matcher = Some(matcher.into());
+        }
+        if d.command.contains("CLAUDE_PLUGIN_ROOT") || d.command.contains("CLAUDE_PLUGIN_DATA") {
+            out.push(Ok(format!("{id}: o hook depende do plugin Claude; informe codex.command")));
+            continue;
+        }
         if !EVENTS.contains(&d.event.as_str()) {
             out.push(Ok(format!("{id}: não espelhado no Codex, o evento {} não existe lá", d.event)));
             continue;
@@ -73,6 +90,10 @@ fn sync_hooks(root: &Path, map: &mut Value) -> Report {
     let before = doc.clone();
     let mut now: Vec<Value> = vec![];
     for old in &prev {
+        if old["id"].as_str().is_some_and(|id| held.contains(&id)) {
+            now.push(old.clone());
+            continue;
+        }
         let keep = desired.iter().any(|d| d.id == old["id"].as_str().unwrap_or_default() && identity(&record(d)) == identity(old));
         if !keep && remove_native(&mut doc, &identity(old)) {
             out.push(Ok(format!("{}: removido de {HOOKS_FILE}", old["id"].as_str().unwrap_or("?"))));

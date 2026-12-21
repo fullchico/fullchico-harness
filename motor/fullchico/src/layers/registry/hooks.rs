@@ -125,6 +125,14 @@ impl Submodule for Hooks {
         if command.trim().is_empty() {
             return Err(format!("{name}: sem `command` no mapa; não gravei"));
         }
+        let native = &map["hooks"][name]["codex"];
+        if let Some(value) = native.get("command") {
+            let command = value.as_str().filter(|text| !text.trim().is_empty()).ok_or("codex.command deve ser texto")?;
+            check_program(root, command).map_err(|why| format!("{name}: codex.command: {why}"))?;
+        }
+        if native.get("matcher").is_some_and(|matcher| !matcher.is_string()) {
+            return Err(format!("{name}: codex.matcher deve ser texto"));
+        }
         check_program(root, command).map_err(|why| format!("{name}: {why}; não gravei"))
     }
 

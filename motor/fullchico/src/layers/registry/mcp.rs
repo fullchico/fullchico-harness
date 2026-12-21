@@ -10,7 +10,7 @@ use std::path::Path;
 /// Prefixos comuns de segredo; valor com `${...}` é referência a variável e nunca é segredo.
 const SECRET_PREFIXES: [&str; 9] = ["sk-", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza", "glpat-"];
 
-fn looks_like_secret(s: &str) -> bool {
+pub(super) fn looks_like_secret(s: &str) -> bool {
     if s.contains("${") {
         return false;
     }
