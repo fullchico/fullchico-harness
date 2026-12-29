@@ -22,6 +22,7 @@ Pedido do dono: `$ARGUMENTS`
 | "o projeto saiu dos trilhos", conferir a saúde do harness | `doctor` | tudo abaixo, com o seu sim |
 | avisar, obrigar ou rodar algo num evento ("lembre a entrevista", "rode o teste ao editar", "não termine sem revisão") | `hooks` | `.claude/settings.json` |
 | barrar, perguntar ou liberar ("proteja o .env", "pergunte antes do push") | `guardrails` | `.claude/settings.json` |
+| exigir prova antes de um passo ("não publique sem o teste passar", "não construa sem ler o guia", "não encerre sem olhar a captura") | `gates` | `.claude/settings.json` e `.claude/hooks/fullchico-gate.py` |
 | um agente ("revise X", "valide Y") | `agents` | `.claude/agents/` |
 | integrar uma ferramenta ("conecte Figma/Linear/banco") | `mcp` | `.mcp.json` |
 | buscar, instalar ou criar skills | `skills` | `.claude/skills/` e `.agents/skills/` |
@@ -35,4 +36,4 @@ Pedido do dono: `$ARGUMENTS`
 2. Leia `${CLAUDE_PLUGIN_ROOT}/skills/<skill>/SKILL.md` e siga-o com o pedido do dono. Não grave pelo contexto: toda peça sai pelo comando `fullchico add` (ou `remove`) daquela skill.
 
 ## Menu (sem texto)
-Não grave nada. Diga ao dono, em uma linha cada: `/fullchico:init` inicia o projeto (novo ou existente), `/fullchico:doctor` confere a saúde e reanalisa quando o projeto sai dos trilhos, `/fullchico <pedido>` cria uma peça (hook, guardrail, agente, MCP, skill), `/fullchico:codex` porta o harness para o Codex, `/fullchico:analyze` só sugere e `/fullchico:f` ajusta o próprio plugin. Pergunte o que ele quer fazer.
+Não grave nada. Diga ao dono, em uma linha cada: `/fullchico:init` inicia o projeto (novo ou existente), `/fullchico:doctor` confere a saúde e reanalisa quando o projeto sai dos trilhos, `/fullchico <pedido>` cria uma peça (hook, guardrail, gate, agente, MCP, skill), `/fullchico:codex` porta o harness para o Codex, `/fullchico:analyze` só sugere e `/fullchico:f` ajusta o próprio plugin. Pergunte o que ele quer fazer.

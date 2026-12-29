@@ -1,6 +1,6 @@
 # FullChico
 
-Harness para Claude Code e Codex que **monta o harness do projeto por linguagem natural**: hooks, guardrails, agentes, MCP e skills, gravados no formato nativo de cada cliente. Depois de gravados, valem sem o plugin.
+Harness para Claude Code e Codex que **monta o harness do projeto por linguagem natural**: hooks, guardrails, gates, agentes, MCP e skills, gravados no formato nativo de cada cliente. Depois de gravados, valem sem o plugin.
 
 ## Como funciona
 
@@ -11,6 +11,7 @@ Harness para Claude Code e Codex que **monta o harness do projeto por linguagem 
 |---|---|---|
 | "lembre a entrevista a cada pedido", "rode o teste ao editar", "não termine sem rodar os testes" | `/fullchico:hooks` | `.claude/settings.json` |
 | "proteja o .env", "pergunte antes do push" | `/fullchico:guardrails` | `.claude/settings.json` |
+| "não publique sem o teste passar", "não encerre sem olhar a captura" | `/fullchico:gates` | `.claude/settings.json` e `.claude/hooks/fullchico-gate.py` |
 | "um agente que revise o código" | `/fullchico:agents` | `.claude/agents/` |
 | "conecte o Context7 / Playwright / GitHub" | `/fullchico:mcp` | `.mcp.json` |
 | "ache uma skill para X" | `/fullchico:skills` | `.agents/skills/` e `.claude/skills/` |
@@ -65,6 +66,7 @@ O maker Rust usa o mapa existente em `.claude/fullchico-map.json` como fonte das
 | Skill local criada pelo maker | `.claude/skills/` | `.agents/skills/` |
 | Handoff | Skill invocável que encaminha ao agente | Skill invocável que delega ao subagente |
 | Hook | `.claude/settings.json` | `.codex/hooks.json` quando compatível |
+| Gate | `.claude/settings.json`, com o conferidor em `.claude/hooks/` | ainda não espelhado (a prova é lida do registro de conversa do Claude Code) |
 | Guardrail | `.claude/settings.json` | `.codex/rules/fullchico.rules` ou perfil de permissões em `.codex/config.toml` quando compatível |
 
 ```bash
@@ -91,7 +93,7 @@ O Codex precisa confiar no projeto para carregar `.codex/`. Revise os hooks em `
 
 | Comando | O que faz |
 |---|---|
-| `add hook\|agent\|mcp\|skill\|handoff <nome>` (JSON no stdin), `add guardrail <deny\|ask\|allow> <regra>` | grava uma peça: mapa, aceite e arquivos nativos num comando; recusa o inválido sem gravar nada |
+| `add hook\|gate\|agent\|mcp\|skill\|handoff <nome>` (JSON no stdin), `add guardrail <deny\|ask\|allow> <regra>` | grava uma peça: mapa, aceite e arquivos nativos num comando; recusa o inválido sem gravar nada |
 | `apply` | materializa o mapa `.claude/fullchico-map.json` |
 | `registry --save` | grava decisões no aceite (o `add` já faz isso) |
 | `codex [--apply]` | inventaria os arquivos do Claude. Com `--apply`, materializa o mapa aceito e importa agentes, MCP, skills locais e instruções compatíveis |
@@ -106,6 +108,7 @@ O `add` recusa: hook cujo programa não existe, agente com `model: opus`, MCP co
 ## Limites conhecidos
 
 - Hook que instrui é lembrete: o Claude pode ignorá-lo (medido: a entrevista a cada pedido subiu de 2 para 9 em 10). Para forçar, use hook que bloqueia (`Stop` com saída por `stop_hook_active`, ou `PreToolUse`).
+- Gate confere que o trabalho foi feito, não se ficou bom; um script que grava ou publica por dentro não é visto. Precisa de `python3`.
 - Regra `deny` de `Read` não fecha o Bash (`grep -r`, scripts); só o sandbox nativo fecha, e ligá-lo é do dono.
 - `npx skills add` baixa código de terceiros; a skill `fullchico` só pré-aprova os dois repositórios do init, e o Claude Code pode pedir a sua permissão.
 - Plugin e `npx skills` juntos duplicam skills: use um só por agente.

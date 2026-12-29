@@ -127,3 +127,55 @@ fn team_rules_file_is_not_touched() {
     assert!(out.contains("é do time"), "{out}");
     assert_eq!(fs::read_to_string(r.join(".codex/rules/fullchico.rules")).unwrap(), "prefix_rule(pattern=[\"ls\"], decision=\"allow\")\n");
 }
+
+#[test]
+fn root_by_env_works_outside_git_with_pwd_in_codex() {
+    let r = temp("cx-nogit");
+    script(&r);
+    let home = unique_home();
+    let elsewhere = temp("cx-nogit-cwd");
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_fullchico"))
+        .args(["add", "hook", "fluxo"])
+        .current_dir(&elsewhere)
+        .env("HOME", &home)
+        .env("FULLCHICO_ROOT", &r)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut c| {
+            use std::io::Write;
+            c.stdin.take().unwrap().write_all(br#"{"event":"UserPromptSubmit","command":"\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/f.sh","timeout":10}"#)?;
+            c.wait_with_output()
+        })
+        .unwrap();
+    let out = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    assert_eq!(o.status.code(), Some(0), "{out}");
+    assert!(r.join(".claude/settings.json").exists(), "grava na raiz dada: {out}");
+    assert!(!elsewhere.join(".claude").exists(), "não grava onde rodou");
+    let h = json_of(&r, ".codex/hooks.json");
+    assert_eq!(h["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"], "\"$PWD\"/.claude/hooks/f.sh");
+}
+
+#[test]
+fn whole_tool_deny_becomes_codex_pretooluse_gate_and_goes_away_on_remove() {
+    let r = git_repo("cx-gate");
+    cfg(&r, r#"{"version":1,"guardrails":{"deny":["Bash","Write","Edit","WebFetch"]}}"#);
+    accept(&r, &["guardrails.deny:Bash", "guardrails.deny:Write", "guardrails.deny:Edit", "guardrails.deny:WebFetch"]);
+    let (code, out) = reg_cmd(&r, "apply", &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Bash: espelhado no Codex como gancho"), "{out}");
+    assert!(out.contains("WebFetch: não espelhado no Codex, os ganchos do Codex não interceptam"), "{out}");
+    let h = json_of(&r, ".codex/hooks.json");
+    let pre = h["hooks"]["PreToolUse"].as_array().unwrap();
+    let matchers: Vec<_> = pre.iter().map(|e| e["matcher"].as_str().unwrap().to_string()).collect();
+    assert_eq!(matchers, vec!["^Bash$", "^apply_patch$"], "um gancho por matcher (Write e Edit juntos)");
+    let cmd = pre[0]["hooks"][0]["command"].as_str().unwrap();
+    let o = std::process::Command::new("sh").args(["-c", cmd]).output().unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "deny");
+    let (_, again) = reg_cmd(&r, "apply", &[]);
+    assert!(again.contains("guard-bash: sem mudança no Codex"), "{again}");
+    let (_, after) = reg_cmd(&r, "remove", &["guardrail", "deny", "Bash"]);
+    assert!(after.contains("guard-bash: removido"), "{after}");
+    let h = json_of(&r, ".codex/hooks.json");
+    assert_eq!(h["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
+}

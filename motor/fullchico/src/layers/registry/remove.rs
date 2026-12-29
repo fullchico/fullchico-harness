@@ -1,4 +1,4 @@
-//! `fullchico remove <hook|agent|mcp|skill> <nome>` e `remove guardrail <lista> <regra>`: tira a peça do mapa e dos arquivos
+//! `fullchico remove <hook|gate|agent|mcp|skill> <nome>` e `remove guardrail <lista> <regra>`: tira a peça do mapa e dos arquivos
 //! nativos que o motor escreveu (o `apply` poda gancho, regra e MCP; o arquivo gerado do agente é apagado aqui). O que o dono
 //! escreveu à mão e a skill instalada ficam como estão.
 use super::core::{acceptance, apply, find, map};
@@ -6,20 +6,20 @@ use crate::config;
 use serde_json::json;
 use std::path::Path;
 
-const USAGE: &str = "uso: fullchico remove hook|agent|mcp|skill|handoff <nome>\n     fullchico remove guardrail <deny|ask|allow> <regra>";
+const USAGE: &str = "uso: fullchico remove hook|gate|agent|mcp|skill|handoff <nome>\n     fullchico remove guardrail <deny|ask|allow> <regra>";
 
 pub fn run(root: &Path, args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let (kind, name, guard): (&str, String, Option<(String, String)>) = match words[..] {
         ["guardrail", list, rule] => ("guardrails", format!("{list}:{rule}"), Some((list.to_string(), rule.to_string()))),
-        [k @ ("hook" | "agent" | "mcp" | "skill" | "handoff"), name] => (
+        [k @ ("hook" | "gate" | "agent" | "mcp" | "skill" | "handoff"), name] => (
             match k {
-                "hook" => "hooks",
+                "hook" | "gate" => "hooks",
                 "agent" => "agents",
                 "mcp" => "mcp",
                 _ => "skills",
             },
-            name.to_string(),
+            if k == "gate" { format!("{}{name}", super::gates::PREFIX) } else { name.to_string() },
             None,
         ),
         _ => {

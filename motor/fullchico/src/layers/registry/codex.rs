@@ -22,9 +22,11 @@ const EVENTS: [&str; 9] = ["PreToolUse", "SessionStart", "UserPromptSubmit", "Pe
 /// Ferramentas de arquivo do Claude: no Codex todas viram `none` (nem lê, nem grava).
 const FILE_TOOLS: [&str; 5] = ["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"];
 
-/// A raiz do projeto como o Codex a acha: o comando roda de qualquer pasta do repositório.
-fn to_codex_command(command: &str) -> String {
-    command.replace("${CLAUDE_PROJECT_DIR}", "$(git rev-parse --show-toplevel)").replace("$CLAUDE_PROJECT_DIR", "$(git rev-parse --show-toplevel)")
+/// A raiz do projeto como o Codex a acha: no Git, de qualquer pasta do repositório; fora do Git, a pasta onde o
+/// Codex abriu a sessão (`$PWD`), que é a raiz do projeto.
+fn to_codex_command(command: &str, in_git: bool) -> String {
+    let root = if in_git { "$(git rev-parse --show-toplevel)" } else { "$PWD" };
+    command.replace("${CLAUDE_PROJECT_DIR}", root).replace("$CLAUDE_PROJECT_DIR", root)
 }
 
 /// No Codex a edição de arquivo chega como `apply_patch`.
@@ -57,6 +59,10 @@ fn sync_hooks(root: &Path, map: &mut Value, accepted: &Accepted) -> Report {
             continue;
         }
         let Some(mut d) = definitions.iter().find(|d| d.id == id).cloned() else { continue };
+        if map["hooks"][id].get("gate").is_some() {
+            out.push(Ok(format!("{id}: não espelhado no Codex, a prova é lida do registro de conversa do Claude Code; no Codex este passo fica sem gate")));
+            continue;
+        }
         let override_config = &map["hooks"][id]["codex"];
         if let Some(command) = override_config["command"].as_str() {
             d.command = command.into();
@@ -72,10 +78,14 @@ fn sync_hooks(root: &Path, map: &mut Value, accepted: &Accepted) -> Report {
             out.push(Ok(format!("{id}: não espelhado no Codex, o evento {} não existe lá", d.event)));
             continue;
         }
-        d.command = to_codex_command(&d.command);
+        // Só é "no Git" se a raiz do projeto for a própria raiz do repositório: uma subpasta dada por
+        // `FULLCHICO_ROOT` vai para outro lugar (ex.: a pasta de um bot) e lá o `git rev-parse` apontaria errado.
+        let in_git = crate::base::git::toplevel(root).is_some_and(|t| t.canonicalize().ok() == root.canonicalize().ok());
+        d.command = to_codex_command(&d.command, in_git);
         d.matcher = d.matcher.as_deref().map(to_codex_matcher);
         desired.push(d);
     }
+    desired.extend(gates(map));
     if desired.is_empty() && prev.is_empty() {
         return out;
     }
@@ -137,12 +147,48 @@ fn sync_hooks(root: &Path, map: &mut Value, accepted: &Accepted) -> Report {
     out
 }
 
+/// Ferramenta inteira barrada no Claude (`deny Bash`, `deny Write`...) vira, no Codex, um gancho `PreToolUse` que nega
+/// (`permissionDecision: deny`). Devolve o matcher do Codex, ou `None` se a regra não é de ferramenta inteira.
+fn gate_matcher(rule: &str) -> Option<&'static str> {
+    match rule {
+        "Bash" => Some("Bash"),
+        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => Some("apply_patch"),
+        _ => None,
+    }
+}
+
+/// Os ganchos de bloqueio derivados dos `deny` de ferramenta inteira (um por matcher).
+fn gates(map: &Value) -> Vec<HookDef> {
+    let mut seen: Vec<&str> = vec![];
+    let mut out = vec![];
+    for key in map["owned"]["permissions"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let Some(matcher) = key.strip_prefix("deny:").and_then(gate_matcher) else { continue };
+        if seen.contains(&matcher) {
+            continue;
+        }
+        seen.push(matcher);
+        let reason = format!("bloqueado pelo FullChico: {matcher} negado neste projeto");
+        let json = serde_json::json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}});
+        out.push(HookDef {
+            id: format!("guard-{}", matcher.to_lowercase().replace('_', "-")),
+            event: "PreToolUse".into(),
+            matcher: Some(format!("^{matcher}$")),
+            command: format!("printf '%s\\n' '{json}'"),
+            timeout: Some(5),
+            status: None,
+        });
+    }
+    out
+}
+
 /// Como uma regra do Claude fica no Codex.
 enum Mirror {
     /// Caminho (relativo ao projeto) bloqueado para leitura e escrita.
     Deny(String),
     /// `prefix_rule` de comando: (tokens, decisão do Codex).
     Rule(Vec<String>, &'static str),
+    /// Ferramenta inteira negada: vira gancho `PreToolUse` de bloqueio (ver `gates`).
+    Gate,
     /// Sem equivalente: o motivo.
     Skip(String),
 }
@@ -152,6 +198,12 @@ fn translate(list: &str, rule: &str) -> Mirror {
         Some((t, rest)) => (t, rest.strip_suffix(')').unwrap_or(rest).trim()),
         None => (rule, ""),
     };
+    if list == "deny" && gate_matcher(rule).is_some() {
+        return Mirror::Gate;
+    }
+    if tool == "WebFetch" || tool == "WebSearch" {
+        return Mirror::Skip("os ganchos do Codex não interceptam busca e leitura web (ferramentas hospedadas)".into());
+    }
     if FILE_TOOLS.contains(&tool) {
         if list != "deny" {
             return Mirror::Skip("o Codex só bloqueia arquivo (`none`); ask e allow de arquivo não existem lá".into());
@@ -189,6 +241,7 @@ fn sync_guardrails(root: &Path, map: &Value) -> Report {
         match translate(list, rule) {
             Mirror::Deny(p) => denies.push(p),
             Mirror::Rule(t, d) => rules.push((t, d)),
+            Mirror::Gate => out.push(Ok(format!("{rule}: espelhado no Codex como gancho PreToolUse que nega ({HOOKS_FILE})"))),
             Mirror::Skip(why) => out.push(Ok(format!("{rule}: não espelhado no Codex, {why}"))),
         }
     }

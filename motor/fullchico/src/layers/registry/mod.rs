@@ -9,13 +9,19 @@ mod codex;
 mod codex_contracts;
 mod codex_setup;
 pub(crate) mod core;
+mod gates;
 mod guardrails;
 mod hooks;
 mod mcp;
 mod remove;
 mod skills;
 
+/// Raiz do projeto: `FULLCHICO_ROOT` quando dado (qualquer pasta, com ou sem Git); senão a raiz Git de onde roda.
 fn project_root() -> PathBuf {
+    if let Some(dir) = std::env::var_os("FULLCHICO_ROOT").filter(|d| !d.is_empty()) {
+        let dir = PathBuf::from(dir);
+        return dir.canonicalize().unwrap_or(dir);
+    }
     let cwd = std::env::current_dir().unwrap_or_default();
     git::toplevel(&cwd).unwrap_or(cwd)
 }

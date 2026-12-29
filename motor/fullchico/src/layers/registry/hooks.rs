@@ -125,6 +125,7 @@ impl Submodule for Hooks {
         if command.trim().is_empty() {
             return Err(format!("{name}: sem `command` no mapa; não gravei"));
         }
+        super::gates::validate(name, &map["hooks"][name])?;
         let native = &map["hooks"][name]["codex"];
         if let Some(value) = native.get("command") {
             let command = value.as_str().filter(|text| !text.trim().is_empty()).ok_or("codex.command deve ser texto")?;
@@ -138,13 +139,19 @@ impl Submodule for Hooks {
 
     fn apply(&self, root: &Path, map: &mut Value, accepted: &Accepted) -> Applied {
         let mut owned = config::owned(root, "hooks");
-        let applied = apply_owned(root, &mut owned, accepted);
+        let mut applied = apply_owned(root, &mut owned, accepted);
+        if let Err(e) = super::gates::write_script(root, map) {
+            applied.report.push(Err(e));
+        }
         set_owned(map, "hooks", owned);
         applied
     }
 
     fn check(&self, project: &Path, settings: &Value) -> Vec<Item> {
         let (mut out, owned) = (vec![], config::owned(project, "hooks"));
+        if super::gates::script_outdated(project, &read_json(&config::path(project))) {
+            out.push(diverge("gates.script", "Conferidor dos gates", &format!("{} falta ou foi alterado; sem ele o gate não confere a prova", super::gates::SCRIPT_FILE)));
+        }
         for d in config::hooks(project) {
             let mine = owned.iter().any(|o| o["id"] == d.id.as_str());
             if let Err(why) = if d.command.trim().is_empty() { Err("sem `command`".to_string()) } else { check_program(project, &d.command) } {
