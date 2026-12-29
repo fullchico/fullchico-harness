@@ -1,11 +1,11 @@
-//! `fullchico add <hook|guardrail|agent|mcp|skill> ...`: uma peça do harness num comando só. Põe a peça no mapa, valida (nada é
+//! `fullchico add <hook|gate|guardrail|agent|mcp|skill> ...`: uma peça do harness num comando só. Põe a peça no mapa, valida (nada é
 //! gravado se o submódulo recusar), registra o aceite (a entrevista com o dono é o aceite) e materializa nos arquivos nativos.
 use super::core::{acceptance, apply, find, map};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::Path;
 
-const USAGE: &str = "uso: fullchico add hook|agent|mcp|skill|handoff <nome>  (JSON no stdin)\n     fullchico add guardrail <deny|ask|allow> <regra>";
+const USAGE: &str = "uso: fullchico add hook|gate|agent|mcp|skill|handoff <nome>  (JSON no stdin)\n     fullchico add guardrail <deny|ask|allow> <regra>";
 
 pub fn run(root: &Path, args: &[String]) -> i32 {
     let (kind, id, put): (&str, String, Box<dyn Fn(&mut Value)>) = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -25,7 +25,7 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
                 }),
             )
         }
-        [k @ ("hook" | "agent" | "mcp" | "skill" | "handoff"), name] => {
+        [k @ ("hook" | "gate" | "agent" | "mcp" | "skill" | "handoff"), name] => {
             let mut text = String::new();
             let _ = std::io::stdin().read_to_string(&mut text);
             let mut content: Value = match serde_json::from_str(&text) {
@@ -47,13 +47,22 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
                 object.insert("source".into(), json!("local"));
                 object.insert("handoff".into(), agent);
             }
+            if k == "gate" {
+                content = match super::gates::compile(name, &content) {
+                    Ok(hook) => hook,
+                    Err(why) => {
+                        eprintln!("{name}: {why}; não gravei");
+                        return 1;
+                    }
+                };
+            }
             let kind = match k {
-                "hook" => "hooks",
+                "hook" | "gate" => "hooks",
                 "agent" => "agents",
                 "mcp" => "mcp",
                 _ => "skills",
             };
-            let name = name.to_string();
+            let name = if k == "gate" { format!("{}{name}", super::gates::PREFIX) } else { name.to_string() };
             (
                 kind,
                 format!("{kind}.{name}"),

@@ -12,8 +12,14 @@ use std::path::{Path, PathBuf};
 
 const FILE: &str = "registry.json";
 
+/// Fora do Git o aceite fica fora da pasta do projeto, por pasta: `~/.local/state/fullchico/<sha256 do caminho>/`.
 fn path(root: &Path) -> Option<PathBuf> {
-    git::common_dir(root).map(|d| d.join("fullchico").join(FILE))
+    if let Some(d) = git::common_dir(root) {
+        return Some(d.join("fullchico").join(FILE));
+    }
+    let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
+    let key = crate::base::json::canonical_hash(&json!(root.to_string_lossy()));
+    Some(PathBuf::from(home).join(".local/state/fullchico").join(key).join(FILE))
 }
 
 /// Os ids aceitos (`yes`) do projeto, cada um com o hash do conteúdo aceito.

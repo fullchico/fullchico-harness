@@ -22,6 +22,7 @@ Stack, como roda o teste e o lint, e o que já existe de hook, guardrail, agente
 |---|---|---|---|
 | guardrail | ... | ex.: existe `.env` | `/fullchico:guardrails` |
 | hook | ... | ex.: há `npm test` | `/fullchico:hooks` |
+| gate | ... | ex.: publica sem exigir o teste | `/fullchico:gates` |
 | agente | ... | ex.: sem revisão | `/fullchico:agents` |
 | MCP | ... | ex.: usa Figma | `/fullchico:mcp` |
 | skill | ... | ex.: stack X sem skill | `/fullchico:skills` |
